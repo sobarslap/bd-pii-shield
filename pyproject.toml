@@ -1,0 +1,36 @@
+[project]
+name = "bd-pii-shield"
+version = "0.1.0"
+description = "Hides Bangladeshi personal data before a chat message reaches an AI model."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+]
+
+[dependency-groups]
+dev = [
+    "httpx",
+    "pytest",
+    "ruff",
+]
+
+[tool.uv]
+# This is an app we run from its folder, not a package we install.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F: errors, I: import order, B: common bugs, S: security, T20: stray print() calls
+select = ["E", "F", "I", "B", "S", "T20"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]  # pytest tests use plain assert

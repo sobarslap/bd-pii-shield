@@ -1,0 +1,21 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Local tools and Python files
+.tools/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local databases (the vault will live in one)
+*.db
+*.db-*
+*.sqlite3
+*.sqlite3-*
+
+# The locked test set belongs outside this project. This is a second safety net.
+evals/holdout/
