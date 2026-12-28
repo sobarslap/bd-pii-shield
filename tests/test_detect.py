@@ -140,3 +140,16 @@ def test_passport_is_found_only_next_to_the_word_passport():
     assert only("passport BX1234567 ache").type == "PASSPORT"
     # We could not confirm the official format, so we never guess without the word.
     assert detect("model BX1234567 kinbo") == []
+
+
+def test_a_13_digit_nid_starting_880_is_not_read_as_a_phone():
+    assert only("amar NID 8801712345678").type == "NID"
+
+    # With no clue either way it could be either, so we hide it and say we are unsure.
+    unsure = only("8801712345678")
+    assert unsure.type == "NID"
+    assert unsure.score < 0.8
+
+
+def test_880_next_to_a_phone_word_is_still_a_phone():
+    assert only("amar bkash 8801712345678").value == "01712345678"

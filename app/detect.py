@@ -15,8 +15,10 @@ from dataclasses import dataclass
 
 from app.normalise import Normalised, normalise
 
-# A run of 10 or more digits, with the country code when the writer typed one.
-NUMBER_RUN = re.compile(r"(?<![\d+])(\+?880)?(\d{10,20})(?!\d)")
+# A run of 10 or more digits. Only a written "+" marks 880 as a country code: a
+# bare 8801712345678 is 13 digits, which is also an NID length, so the digits
+# stay in the run and the words nearby decide.
+NUMBER_RUN = re.compile(r"(?<![\d+])(\+880)?(\d{10,20})(?!\d)")
 
 # A Bangladeshi mobile number, with or without its leading 0.
 MOBILE = re.compile(r"0?1[3-9]\d{8}")
@@ -162,7 +164,7 @@ def _classify(normalised: Normalised, match: re.Match) -> Entity | None:
         return Entity(type=type_, start=start, end=end, value=value, score=score)
 
     if (country_code or len(digits) == 11) and MOBILE.fullmatch(digits):
-        return entity("PHONE", _phone_value(digits), 0.95)
+        return entity("PHONE", _mobile_value(digits), 0.95)
 
     clue = _clue(normalised.text, match.start(), match.end())
 
@@ -178,13 +180,14 @@ def _classify(normalised: Normalised, match: re.Match) -> Entity | None:
         return entity("BANK", digits, 0.85)
     if clue == "CARD" and _passes_luhn(digits):
         return entity("CARD", digits, 0.9)
-    if clue == "PHONE" and MOBILE.fullmatch(digits):
-        return entity("PHONE", _phone_value(digits), 0.85)
+    if clue == "PHONE" and (phone := _mobile_value(digits)):
+        return entity("PHONE", phone, 0.85)
 
     if len(digits) == 16 and _passes_luhn(digits):
         return entity("CARD", digits, 0.9)
     if len(digits) == 13:
-        return entity("NID", digits, 0.9)
+        # 880 then a mobile number is also 13 digits, so this may be either.
+        return entity("NID", digits, 0.7 if _mobile_value(digits) else 0.9)
     if len(digits) == 17:
         # A birth registration number is also 17 digits, so this may be either.
         return entity("NID", digits, 0.7)
@@ -194,8 +197,13 @@ def _classify(normalised: Normalised, match: re.Match) -> Entity | None:
     return entity("NUMBER", digits, 0.5)
 
 
-def _phone_value(digits: str) -> str:
-    return digits if digits.startswith("0") else "0" + digits
+def _mobile_value(digits: str) -> str | None:
+    """The 11-digit mobile number this run holds, or None if it is not one.
+    A leading 880 is read as the country code."""
+    for candidate in (digits, digits.removeprefix("880")):
+        if MOBILE.fullmatch(candidate):
+            return candidate if candidate.startswith("0") else "0" + candidate
+    return None
 
 
 def _passes_luhn(digits: str) -> bool:
