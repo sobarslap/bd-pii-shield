@@ -16,9 +16,10 @@ from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from app.audit import AuditLog, erase
 from app.detect import detect
 from app.llm import FakeModel
-from app.mask import mask, restore
+from app.mask import mask, restore, types_in
 from app.tools import run as run_tool
 from app.vault import MemoryVault, Vault
 from app.wallet import Wallet
@@ -46,6 +47,10 @@ class DemoRequest(BaseModel):
     message: str
 
 
+class EraseRequest(BaseModel):
+    user_id: str
+
+
 def data_dir() -> Path:
     """Where the vault and the record of what we sent are kept."""
     return Path(os.environ.get("PII_SHIELD_DATA", "."))
@@ -70,6 +75,15 @@ def wallet_at(path: str) -> Wallet:
 
 def get_wallet() -> Wallet:
     return wallet_at(str(data_dir() / "wallet.db"))
+
+
+@lru_cache
+def audit_at(path: str) -> AuditLog:
+    return AuditLog(path)
+
+
+def get_audit() -> AuditLog:
+    return audit_at(str(data_dir() / "audit.db"))
 
 
 def get_model() -> FakeModel:
@@ -109,7 +123,7 @@ def demo_mask(request: DemoRequest) -> dict:
     """What the demo page shows. It keeps nothing: the tokens live in memory for
     this one request and are gone when it ends, so the page needs no key and
     saves nothing a visitor types."""
-    masked = mask(request.message, "demo", MemoryVault())
+    masked = mask(request.message, "demo", MemoryVault(), "demo")
     found = [{"type": entity.type, "score": entity.score} for entity in detect(request.message)]
 
     return {"masked": masked, "found": found}
@@ -120,10 +134,15 @@ def chat(
     request: ChatRequest,
     vault: Annotated[Vault, Depends(get_vault)],
     wallet: Annotated[Wallet, Depends(get_wallet)],
+    log: Annotated[AuditLog, Depends(get_audit)],
     model: Annotated[FakeModel, Depends(get_model)],
 ) -> dict:
-    masked_message = mask(request.message, request.conversation_id, vault)
+    user_id = request.user_id or ""
+    masked_message = mask(request.message, request.conversation_id, vault, user_id)
     save_prompt(request.conversation_id, masked_message, model.name)
+    log.record(
+        user_id, request.conversation_id, "customer support chat", types_in(masked_message)
+    )
 
     answer = model.reply(masked_message)
 
@@ -134,6 +153,13 @@ def chat(
             answer.tool_call, request.conversation_id, request.user_id, vault, wallet
         )
         action = {"status": result.status, "tool": result.tool, "reason": result.reason}
+        log.record(
+            user_id,
+            request.conversation_id,
+            "update phone number",
+            types_in(" ".join(answer.tool_call.arguments.values())),
+            outcome=result.status,
+        )
         if result.status == "refused":
             # The model already wrote "your number is updated". It is not, so the
             # customer must not be told that it is.
@@ -144,3 +170,17 @@ def chat(
         "reply": restore(text, request.conversation_id, vault),
         "action": action,
     }
+
+
+@app.post("/erase")
+def erase_customer(
+    request: EraseRequest,
+    vault: Annotated[Vault, Depends(get_vault)],
+    log: Annotated[AuditLog, Depends(get_audit)],
+) -> dict:
+    """Removes everything we hold about one customer and returns a receipt.
+
+    A real service must check that the caller is that customer, or staff acting
+    on their written request. This demo signs nobody in, so it cannot.
+    """
+    return erase(request.user_id, vault, log)

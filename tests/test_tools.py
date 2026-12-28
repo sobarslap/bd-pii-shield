@@ -24,7 +24,8 @@ def shield(tmp_path):
     wallet.create("u1", OLD_PHONE)
 
     # What the customer wrote, after the shield masked it.
-    assert mask(f"amar notun number {PHONE}", "chat-1", vault) == "amar notun number [PHONE_1]"
+    masked = mask(f"amar notun number {PHONE}", "chat-1", vault, "u1")
+    assert masked == "amar notun number [PHONE_1]"
     return vault, wallet
 
 
@@ -44,7 +45,7 @@ def test_an_approved_token_updates_the_wallet(shield):
 
 def test_an_nid_token_may_not_be_used_as_a_phone(shield):
     vault, wallet = shield
-    mask(f"amar NID {NID}", "chat-1", vault)
+    mask(f"amar NID {NID}", "chat-1", vault, "u1")
 
     result = call(shield, {"new_phone": "[NID_1]"})
 
@@ -103,7 +104,7 @@ def test_an_unknown_customer_is_refused(shield):
 
 def test_no_refusal_ever_repeats_a_real_value(shield):
     vault, _ = shield
-    mask(f"amar NID {NID}", "chat-1", vault)
+    mask(f"amar NID {NID}", "chat-1", vault, "u1")
 
     refusals = [
         call(shield, {"new_phone": "[NID_1]"}),

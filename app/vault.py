@@ -19,6 +19,7 @@ DEFAULT_LIFETIME = timedelta(hours=24)
 TABLE = """
 CREATE TABLE IF NOT EXISTS vault (
     conversation_id TEXT NOT NULL,
+    user_id         TEXT NOT NULL,
     token           TEXT NOT NULL,
     type            TEXT NOT NULL,
     value_hash      TEXT NOT NULL,
@@ -43,8 +44,10 @@ class Vault:
         clear. It needs the key, so the database alone cannot be searched."""
         return hmac.new(self.key, f"{type_}:{value}".encode(), "sha256").hexdigest()
 
-    def token_for(self, conversation_id: str, type_: str, value: str) -> str:
-        """The token for this value, the same one every time within a conversation."""
+    def token_for(self, conversation_id: str, user_id: str, type_: str, value: str) -> str:
+        """The token for this value, the same one every time within a conversation.
+
+        The customer is written down too, so erasing them later cannot miss a row."""
         value_hash = self._hash(type_, value)
         with connect(self.path) as connection:
             row = connection.execute(
@@ -61,9 +64,10 @@ class Vault:
             token = f"[{type_}_{already_used + 1}]"
 
             connection.execute(
-                "INSERT INTO vault VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO vault VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (
                     conversation_id,
+                    user_id,
                     token,
                     type_,
                     value_hash,
@@ -90,6 +94,13 @@ class Vault:
         except InvalidToken:
             return None  # wrong key: we cannot read it, and we must not guess
 
+    def forget(self, user_id: str) -> int:
+        """Removes every entry belonging to one customer. Returns how many went."""
+        with connect(self.path) as connection:
+            return connection.execute(
+                "DELETE FROM vault WHERE user_id = ?", (user_id,)
+            ).rowcount
+
 
 class MemoryVault:
     """The same two methods as Vault, but nothing is written anywhere and the
@@ -102,7 +113,7 @@ class MemoryVault:
         self._tokens: dict[tuple[str, str], str] = {}
         self._values: dict[str, str] = {}
 
-    def token_for(self, conversation_id: str, type_: str, value: str) -> str:
+    def token_for(self, conversation_id: str, user_id: str, type_: str, value: str) -> str:
         key = (type_, value)
         if key not in self._tokens:
             same_type = sum(1 for existing, _ in self._tokens if existing == type_)

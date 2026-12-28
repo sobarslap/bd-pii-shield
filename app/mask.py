@@ -9,15 +9,15 @@ import re
 from app.detect import detect
 from app.vault import Vault
 
-TOKEN = re.compile(r"\[[A-Z]+(?:_[A-Z]+)*_\d+\]")
+TOKEN = re.compile(r"\[([A-Z]+(?:_[A-Z]+)*)_\d+\]")
 
 
-def mask(message: str, conversation_id: str, vault: Vault) -> str:
+def mask(message: str, conversation_id: str, vault: Vault, user_id: str) -> str:
     pieces = []
     done = 0
     for entity in detect(message):
         pieces.append(message[done : entity.start])
-        pieces.append(vault.token_for(conversation_id, entity.type, entity.value))
+        pieces.append(vault.token_for(conversation_id, user_id, entity.type, entity.value))
         done = entity.end
     pieces.append(message[done:])
     return "".join(pieces)
@@ -32,3 +32,9 @@ def restore(text: str, conversation_id: str, vault: Vault) -> str:
         return value if value is not None else match.group()
 
     return TOKEN.sub(put_back, text)
+
+
+def types_in(masked: str) -> list[str]:
+    """Which kinds of data a masked message holds, read from its tokens. The log
+    needs the kinds and must never be given the values."""
+    return sorted({match.group(1) for match in TOKEN.finditer(masked)})
