@@ -19,7 +19,9 @@ from pydantic import BaseModel
 from app.detect import detect
 from app.llm import FakeModel
 from app.mask import mask, restore
+from app.tools import run as run_tool
 from app.vault import MemoryVault, Vault
+from app.wallet import Wallet
 
 app = FastAPI(title="BD PII Shield")
 
@@ -35,6 +37,9 @@ MISSING_KEY = (
 class ChatRequest(BaseModel):
     conversation_id: str
     message: str
+    user_id: str | None = None
+    """Who is signed in, decided by the app that calls us. The model never gets
+    a say in whose account an action touches."""
 
 
 class DemoRequest(BaseModel):
@@ -56,6 +61,15 @@ def get_vault() -> Vault:
     if not key:
         raise RuntimeError(MISSING_KEY)
     return vault_at(str(data_dir() / "vault.db"), key)
+
+
+@lru_cache
+def wallet_at(path: str) -> Wallet:
+    return Wallet(path)
+
+
+def get_wallet() -> Wallet:
+    return wallet_at(str(data_dir() / "wallet.db"))
 
 
 def get_model() -> FakeModel:
@@ -105,14 +119,28 @@ def demo_mask(request: DemoRequest) -> dict:
 def chat(
     request: ChatRequest,
     vault: Annotated[Vault, Depends(get_vault)],
+    wallet: Annotated[Wallet, Depends(get_wallet)],
     model: Annotated[FakeModel, Depends(get_model)],
-) -> dict[str, str]:
+) -> dict:
     masked_message = mask(request.message, request.conversation_id, vault)
     save_prompt(request.conversation_id, masked_message, model.name)
 
-    reply = model.reply(masked_message)
+    answer = model.reply(masked_message)
+
+    action = None
+    text = answer.text
+    if answer.tool_call is not None:
+        result = run_tool(
+            answer.tool_call, request.conversation_id, request.user_id, vault, wallet
+        )
+        action = {"status": result.status, "tool": result.tool, "reason": result.reason}
+        if result.status == "refused":
+            # The model already wrote "your number is updated". It is not, so the
+            # customer must not be told that it is.
+            text = "Sorry, I could not do that. Please ask a person to help."
 
     return {
         "masked_message": masked_message,
-        "reply": restore(reply, request.conversation_id, vault),
+        "reply": restore(text, request.conversation_id, vault),
+        "action": action,
     }

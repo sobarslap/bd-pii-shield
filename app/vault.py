@@ -7,12 +7,12 @@ conversation means nothing here.
 """
 
 import hmac
-import sqlite3
-from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
+
+from app.db import connect
 
 DEFAULT_LIFETIME = timedelta(hours=24)
 
@@ -35,17 +35,8 @@ class Vault:
         self.key = key
         self.fernet = Fernet(key)
         self.lifetime = lifetime
-        with self._open() as connection:
+        with connect(self.path) as connection:
             connection.execute(TABLE)
-
-    @contextmanager
-    def _open(self):
-        connection = sqlite3.connect(self.path)
-        try:
-            yield connection
-            connection.commit()
-        finally:
-            connection.close()
 
     def _hash(self, type_: str, value: str) -> str:
         """Lets us spot a value we have already stored without keeping it in the
@@ -55,7 +46,7 @@ class Vault:
     def token_for(self, conversation_id: str, type_: str, value: str) -> str:
         """The token for this value, the same one every time within a conversation."""
         value_hash = self._hash(type_, value)
-        with self._open() as connection:
+        with connect(self.path) as connection:
             row = connection.execute(
                 "SELECT token FROM vault WHERE conversation_id = ? AND value_hash = ?",
                 (conversation_id, value_hash),
@@ -86,7 +77,7 @@ class Vault:
         """The real value, or None if this conversation never had that token or
         the entry has expired. None is always safe: the caller leaves the token
         in place rather than guessing."""
-        with self._open() as connection:
+        with connect(self.path) as connection:
             row = connection.execute(
                 "SELECT secret, expires_at FROM vault WHERE conversation_id = ? AND token = ?",
                 (conversation_id, token),
