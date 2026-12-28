@@ -77,7 +77,7 @@ def test_erase_removes_the_vault_entries_and_the_log(log, vault):
 
     assert receipt["erased"] == {"vault_entries": 1, "log_events": 1}
     assert log.events_for("u1") == []
-    assert restore("[PHONE_1]", "chat-1", vault) == "[PHONE_1]"
+    assert restore("[PHONE_1]", "chat-1", vault, "u1") == "[PHONE_1]"
 
 
 def test_erase_leaves_another_customer_alone(log, vault):
@@ -87,7 +87,7 @@ def test_erase_leaves_another_customer_alone(log, vault):
 
     erase("u1", vault, log)
 
-    assert restore("[PHONE_1]", "chat-2", vault) == "01812345678"
+    assert restore("[PHONE_1]", "chat-2", vault, "u2") == "01812345678"
     assert len(log.events_for("u2")) == 1
 
 

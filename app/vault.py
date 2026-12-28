@@ -77,14 +77,20 @@ class Vault:
             )
             return token
 
-    def value_for(self, conversation_id: str, token: str) -> str | None:
-        """The real value, or None if this conversation never had that token or
-        the entry has expired. None is always safe: the caller leaves the token
-        in place rather than guessing."""
+    def value_for(self, conversation_id: str, user_id: str, token: str) -> str | None:
+        """The real value, or None if that token is not this customer's in this
+        conversation, or the entry has expired. None is always safe: the caller
+        leaves the token in place rather than guessing.
+
+        The customer is checked as well as the conversation. Without that, a
+        conversation id worked like a password: anyone who guessed another
+        customer's id could send it with their own request and read the values.
+        """
         with connect(self.path) as connection:
             row = connection.execute(
-                "SELECT secret, expires_at FROM vault WHERE conversation_id = ? AND token = ?",
-                (conversation_id, token),
+                "SELECT secret, expires_at FROM vault"
+                " WHERE conversation_id = ? AND user_id = ? AND token = ?",
+                (conversation_id, user_id, token),
             ).fetchone()
 
         if row is None or datetime.fromisoformat(row[1]) <= datetime.now(UTC):
@@ -122,5 +128,5 @@ class MemoryVault:
             self._values[token] = value
         return self._tokens[key]
 
-    def value_for(self, conversation_id: str, token: str) -> str | None:
+    def value_for(self, conversation_id: str, user_id: str, token: str) -> str | None:
         return self._values.get(token)

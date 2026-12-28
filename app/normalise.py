@@ -10,8 +10,19 @@ from dataclasses import dataclass
 
 BANGLA_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 
-# The space and dash characters people type inside a number.
-SEPARATORS = " \t\u00a0-\u2010\u2011\u2012\u2013\u2014"
+# The characters that can sit inside a number: spaces, every kind of dash, a
+# full stop, and the invisible ones. The invisible characters matter most. A
+# value pasted with a zero-width space inside it used to defeat every pattern
+# and reach the AI in the clear.
+#
+# Line breaks are here too. On their own they would be dangerous, because
+# joining a list of numbers into one long run hides it from us rather than from
+# the AI. It is safe only because the detector also reads the message a second
+# way, with nothing joined. See digits_only below.
+SEPARATORS = (
+    " \t\r\n\u00a0-.\u2010\u2011\u2012\u2013\u2014"  # spaces, line breaks, dashes, full stop
+    "\u00ad\u200b\u200c\u200d\u2060\ufeff"  # soft hyphen and zero-width characters
+)
 
 
 @dataclass(frozen=True)
@@ -33,6 +44,19 @@ def normalise(message: str) -> Normalised:
         source_index.append(i)
 
     return Normalised("".join(text), source_index)
+
+
+def digits_only(message: str) -> Normalised:
+    """The same message with Bangla digits converted and nothing removed, so
+    every position is unchanged.
+
+    The detector reads the message this way as well as the joined way. Joining
+    is needed for "01712-345678"; not joining is needed for "01712345678
+    01812345678", which joining turns into one 22-digit run that matches no
+    pattern at all.
+    """
+    plain = message.translate(BANGLA_DIGITS)
+    return Normalised(plain, list(range(len(plain))))
 
 
 def _is_digit(character: str) -> bool:

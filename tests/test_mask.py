@@ -49,7 +49,7 @@ def test_each_type_counts_on_its_own(vault):
 def test_the_reply_gets_the_real_number_back(vault):
     mask(f"amar number {PHONE}", "chat-1", vault, "u1")
 
-    assert restore("Your number [PHONE_1] is updated", "chat-1", vault) == (
+    assert restore("Your number [PHONE_1] is updated", "chat-1", vault, "u1") == (
         f"Your number {PHONE} is updated"
     )
 
@@ -57,18 +57,18 @@ def test_the_reply_gets_the_real_number_back(vault):
 def test_a_token_from_another_conversation_is_not_restored(vault):
     mask(f"amar number {PHONE}", "chat-1", vault, "u1")
 
-    assert restore("[PHONE_1]", "chat-2", vault) == "[PHONE_1]"
+    assert restore("[PHONE_1]", "chat-2", vault, "u1") == "[PHONE_1]"
 
 
 def test_an_unknown_token_is_left_alone(vault):
-    assert restore("see [PHONE_9]", "chat-1", vault) == "see [PHONE_9]"
+    assert restore("see [PHONE_9]", "chat-1", vault, "u1") == "see [PHONE_9]"
 
 
 def test_an_expired_entry_is_not_restored(tmp_path):
     expired = Vault(tmp_path / "v.db", Fernet.generate_key(), lifetime=timedelta(seconds=-1))
     mask(f"amar number {PHONE}", "chat-1", expired, "u1")
 
-    assert restore("[PHONE_1]", "chat-1", expired) == "[PHONE_1]"
+    assert restore("[PHONE_1]", "chat-1", expired, "u1") == "[PHONE_1]"
 
 
 def test_the_database_file_never_holds_the_raw_value(tmp_path):

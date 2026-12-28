@@ -11,9 +11,10 @@ anyway and mark it unsure, because a leak cannot be undone but a false alarm can
 """
 
 import re
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 
-from app.normalise import Normalised, normalise
+from app.normalise import Normalised, digits_only, normalise
 
 # A run of 10 or more digits. Only a written "+" marks 880 as a country code: a
 # bare 8801712345678 is 13 digits, which is also an NID length, so the digits
@@ -125,6 +126,27 @@ WEAK_WORDS = {
 NEARBY_WORDS = 5
 
 
+class Words:
+    """The words of one message, ready to look up by position.
+
+    Walking the whole list for every number made the cost grow with the square
+    of the message length, so the positions are searched rather than scanned.
+    """
+
+    def __init__(self, text: str):
+        self.found = list(WORD.finditer(text))
+        self.starts = [word.start() for word in self.found]
+        self.ends = [word.end() for word in self.found]
+
+    def around(self, start: int, end: int) -> list[re.Match]:
+        before = bisect_right(self.ends, start)
+        after = bisect_left(self.starts, end)
+        return (
+            self.found[max(0, before - NEARBY_WORDS) : before]
+            + self.found[after : after + NEARBY_WORDS]
+        )
+
+
 @dataclass(frozen=True)
 class Entity:
     type: str
@@ -139,23 +161,30 @@ class Entity:
 
 
 def detect(message: str) -> list[Entity]:
-    normalised = normalise(message)
-
     found = [Entity("EMAIL", m.start(), m.end(), m.group(), 0.95) for m in EMAIL.finditer(message)]
 
+    words = Words(message)
     for match in PASSPORT.finditer(message):
-        if _clue(message, match.start(), match.end()) == "PASSPORT":
+        if _clue(words, match.start(), match.end()) == "PASSPORT":
             found.append(Entity("PASSPORT", match.start(), match.end(), match.group(), 0.85))
 
-    for match in NUMBER_RUN.finditer(normalised.text):
-        entity = _classify(normalised, match)
-        if entity is not None:
-            found.append(entity)
+    # The message is read two ways. Once with the spaces and dashes inside
+    # numbers removed, so "01712-345678" reads as one number. Once with nothing
+    # removed, so "01712345678 01812345678" stays as two: joining those made a
+    # single 22-digit run, which matched no pattern, and both numbers went out
+    # in the clear. Whatever either reading finds is hidden.
+    for reading in (normalise(message), digits_only(message)):
+        # Built once per reading, not once per number.
+        nearby = Words(reading.text)
+        for match in NUMBER_RUN.finditer(reading.text):
+            entity = _classify(reading, match, nearby)
+            if entity is not None:
+                found.append(entity)
 
     return _without_overlaps(found)
 
 
-def _classify(normalised: Normalised, match: re.Match) -> Entity | None:
+def _classify(normalised: Normalised, match: re.Match, words: "Words") -> Entity | None:
     country_code, digits = match.group(1), match.group(2)
 
     def entity(type_: str, value: str, score: float) -> Entity:
@@ -166,7 +195,7 @@ def _classify(normalised: Normalised, match: re.Match) -> Entity | None:
     if (country_code or len(digits) == 11) and MOBILE.fullmatch(digits):
         return entity("PHONE", _mobile_value(digits), 0.95)
 
-    clue = _clue(normalised.text, match.start(), match.end())
+    clue = _clue(words, match.start(), match.end())
 
     if clue == "ORDER" and len(digits) == 10:
         return None
@@ -218,15 +247,11 @@ def _passes_luhn(digits: str) -> bool:
     return total % 10 == 0
 
 
-def _clue(text: str, start: int, end: int) -> str | None:
+def _clue(words: "Words", start: int, end: int) -> str | None:
     """What the nearest naming word says this value is."""
-    words = list(WORD.finditer(text))
-    before = [word for word in words if word.end() <= start][-NEARBY_WORDS:]
-    after = [word for word in words if word.start() >= end][:NEARBY_WORDS]
-
     best: str | None = None
     best_rank = None
-    for word in before + after:
+    for word in words.around(start, end):
         written = word.group().lower()
         kind = STRONG_WORDS.get(written) or WEAK_WORDS.get(written)
         if kind is None:

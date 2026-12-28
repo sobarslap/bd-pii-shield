@@ -61,7 +61,7 @@ def run(
         if token.group(1) not in allowed[field]:
             return refuse(f"the field {field} may not receive {token.group(1)} data")
 
-        value = vault.value_for(conversation_id, argument)
+        value = vault.value_for(conversation_id, user_id, argument)
         if value is None:
             return refuse(f"the field {field} was given a token this conversation does not have")
         real_values[field] = value

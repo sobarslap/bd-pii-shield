@@ -12,9 +12,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI
-from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
 
 from app.audit import AuditLog, erase
 from app.detect import detect
@@ -28,6 +29,10 @@ app = FastAPI(title="BD PII Shield")
 
 PAGE = Path(__file__).resolve().parent / "static" / "index.html"
 
+# Long enough for any real support message. Without a limit, one huge message
+# kept the whole server busy for minutes.
+MAX_MESSAGE = 5_000
+
 MISSING_KEY = (
     "PII_SHIELD_KEY is missing. Copy .env.example to .env and put a key in it. "
     "Make one with: uv run python -c "
@@ -37,14 +42,14 @@ MISSING_KEY = (
 
 class ChatRequest(BaseModel):
     conversation_id: str
-    message: str
+    message: str = Field(max_length=MAX_MESSAGE)
     user_id: str | None = None
     """Who is signed in, decided by the app that calls us. The model never gets
     a say in whose account an action touches."""
 
 
 class DemoRequest(BaseModel):
-    message: str
+    message: str = Field(max_length=MAX_MESSAGE)
 
 
 class EraseRequest(BaseModel):
@@ -108,6 +113,25 @@ def save_prompt(conversation_id: str, prompt: str, model: str) -> None:
         file.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
+@app.exception_handler(RequestValidationError)
+async def safe_validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
+    """Says where the problem is, and nothing about what was sent.
+
+    FastAPI's own reply quotes the value that failed the check straight back to
+    the caller. That value is often the customer's message, so the unmasked
+    text came back out in an error.
+    """
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": [
+                {"loc": problem["loc"], "msg": problem["msg"], "type": problem["type"]}
+                for problem in error.errors()
+            ]
+        },
+    )
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -167,7 +191,7 @@ def chat(
 
     return {
         "masked_message": masked_message,
-        "reply": restore(text, request.conversation_id, vault),
+        "reply": restore(text, request.conversation_id, vault, user_id),
         "action": action,
     }
 
