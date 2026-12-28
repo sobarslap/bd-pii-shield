@@ -34,3 +34,4 @@ select = ["E", "F", "I", "B", "S", "T20"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101"]  # pytest tests use plain assert
+"evals/*" = ["T20"]  # the scoring script is meant to print

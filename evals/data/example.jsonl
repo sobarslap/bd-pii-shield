@@ -1,0 +1,3 @@
+{"id": "example-1", "language": "english", "text": "my number is 01712345678", "spans": [{"type": "PHONE", "start": 13, "end": 24}]}
+{"id": "example-2", "language": "banglish", "text": "amar NID 1234567890 ta check koren", "spans": [{"type": "NID", "start": 9, "end": 19}]}
+{"id": "example-3", "language": "english", "text": "the code is 123456789012", "spans": []}

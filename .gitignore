@@ -19,3 +19,6 @@ __pycache__/
 
 # The locked test set belongs outside this project. This is a second safety net.
 evals/holdout/
+
+# Scores are generated. Run the script to get them again.
+evals/results/
