@@ -1,0 +1,100 @@
+"""Keeps the real values, encrypted, with a time limit.
+
+The AI never sees anything in here. The shield puts a token such as [PHONE_1]
+into the message, and only this vault can turn that token back into the real
+value. Each token belongs to one conversation, so a token from another
+conversation means nothing here.
+"""
+
+import hmac
+import sqlite3
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from cryptography.fernet import Fernet, InvalidToken
+
+DEFAULT_LIFETIME = timedelta(hours=24)
+
+TABLE = """
+CREATE TABLE IF NOT EXISTS vault (
+    conversation_id TEXT NOT NULL,
+    token           TEXT NOT NULL,
+    type            TEXT NOT NULL,
+    value_hash      TEXT NOT NULL,
+    secret          BLOB NOT NULL,
+    expires_at      TEXT NOT NULL,
+    PRIMARY KEY (conversation_id, token)
+)
+"""
+
+
+class Vault:
+    def __init__(self, path: str | Path, key: bytes, lifetime: timedelta = DEFAULT_LIFETIME):
+        self.path = str(path)
+        self.key = key
+        self.fernet = Fernet(key)
+        self.lifetime = lifetime
+        with self._open() as connection:
+            connection.execute(TABLE)
+
+    @contextmanager
+    def _open(self):
+        connection = sqlite3.connect(self.path)
+        try:
+            yield connection
+            connection.commit()
+        finally:
+            connection.close()
+
+    def _hash(self, type_: str, value: str) -> str:
+        """Lets us spot a value we have already stored without keeping it in the
+        clear. It needs the key, so the database alone cannot be searched."""
+        return hmac.new(self.key, f"{type_}:{value}".encode(), "sha256").hexdigest()
+
+    def token_for(self, conversation_id: str, type_: str, value: str) -> str:
+        """The token for this value, the same one every time within a conversation."""
+        value_hash = self._hash(type_, value)
+        with self._open() as connection:
+            row = connection.execute(
+                "SELECT token FROM vault WHERE conversation_id = ? AND value_hash = ?",
+                (conversation_id, value_hash),
+            ).fetchone()
+            if row is not None:
+                return row[0]
+
+            already_used = connection.execute(
+                "SELECT COUNT(*) FROM vault WHERE conversation_id = ? AND type = ?",
+                (conversation_id, type_),
+            ).fetchone()[0]
+            token = f"[{type_}_{already_used + 1}]"
+
+            connection.execute(
+                "INSERT INTO vault VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    conversation_id,
+                    token,
+                    type_,
+                    value_hash,
+                    self.fernet.encrypt(value.encode()),
+                    (datetime.now(UTC) + self.lifetime).isoformat(),
+                ),
+            )
+            return token
+
+    def value_for(self, conversation_id: str, token: str) -> str | None:
+        """The real value, or None if this conversation never had that token or
+        the entry has expired. None is always safe: the caller leaves the token
+        in place rather than guessing."""
+        with self._open() as connection:
+            row = connection.execute(
+                "SELECT secret, expires_at FROM vault WHERE conversation_id = ? AND token = ?",
+                (conversation_id, token),
+            ).fetchone()
+
+        if row is None or datetime.fromisoformat(row[1]) <= datetime.now(UTC):
+            return None
+        try:
+            return self.fernet.decrypt(row[0]).decode()
+        except InvalidToken:
+            return None  # wrong key: we cannot read it, and we must not guess
