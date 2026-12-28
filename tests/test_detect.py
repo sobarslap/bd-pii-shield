@@ -99,3 +99,44 @@ def test_prices_and_dates_are_not_personal_data():
 
 def test_short_numbers_are_not_personal_data():
     assert detect("ami 5 ta order korechi, 123456 code") == []
+
+
+# --- the other data types (feature 3) ---
+
+
+def test_email_is_found():
+    text = "amar email rahim.test@example.com e pathan"
+    entity = only(text)
+
+    assert entity.type == "EMAIL"
+    assert text[entity.start : entity.end] == "rahim.test@example.com"
+
+
+def test_card_number_passing_the_luhn_check_is_found():
+    # 4111111111111111 is the public test number every payment guide uses.
+    assert only("card 4111111111111111").type == "CARD"
+    assert only("4111111111111111").type == "CARD"
+
+
+def test_sixteen_digits_failing_the_luhn_check_is_not_a_card():
+    assert only("1234567890123456").type == "NUMBER"
+
+
+def test_tin_needs_the_word_tin():
+    assert only("amar TIN 123456789012").type == "TIN"
+    assert only("123456789012").type == "NUMBER"
+
+
+def test_birth_registration_is_told_apart_from_nid_by_the_words():
+    assert only("jonmo nibondhon 19900101234567890").type == "BIRTH_REG"
+    assert only("amar NID 19900101234567890").type == "NID"
+
+
+def test_bank_account_needs_the_word_account():
+    assert only("account 12345678901234").type == "BANK"
+
+
+def test_passport_is_found_only_next_to_the_word_passport():
+    assert only("passport BX1234567 ache").type == "PASSPORT"
+    # We could not confirm the official format, so we never guess without the word.
+    assert detect("model BX1234567 kinbo") == []

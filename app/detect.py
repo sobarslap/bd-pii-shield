@@ -1,12 +1,13 @@
 """Finds Bangladeshi personal data in a message.
 
-Version 1 finds phone numbers and NID numbers only. Names and addresses are not
-found, because they need a language model rather than a pattern.
+Version 1 finds numbers and emails. Names and addresses are not found, because
+they need a language model rather than a pattern.
 
-The hard case is a bare 10-digit number. It can be an NID, a phone number whose
-first 0 was left off, or an order number. Nearby words decide. When nothing
-nearby helps, we hide it anyway and say we are unsure, because a leak cannot be
-undone but a false alarm can.
+Several of these numbers share a length, so a pattern alone cannot tell them
+apart: a 17-digit NID and a birth registration number look identical, and a bare
+10-digit number can be an NID, a phone number whose first 0 was left off, or an
+order number. Nearby words decide. When nothing nearby helps, we hide the number
+anyway and mark it unsure, because a leak cannot be undone but a false alarm can.
 """
 
 import re
@@ -19,6 +20,13 @@ NUMBER_RUN = re.compile(r"(?<![\d+])(\+?880)?(\d{10,20})(?!\d)")
 
 # A Bangladeshi mobile number, with or without its leading 0.
 MOBILE = re.compile(r"0?1[3-9]\d{8}")
+
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+
+# shortcut: we could not confirm the official passport format, so we only read a
+# letters-then-digits code as a passport when the word "passport" sits beside it.
+# Upgrade once the Department of Immigration and Passports confirms the format.
+PASSPORT = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{1,2}\d{6,8}(?![A-Za-z0-9])")
 
 WORD = re.compile(r"[0-9a-zA-Z\u0980-\u09FF]+")
 
@@ -37,6 +45,38 @@ STRONG_WORDS = {
     "পরিচয়": "NID",
     "পরিচয়পত্র": "NID",
     "ভোটার": "NID",
+    "birth": "BIRTH",
+    "brn": "BIRTH",
+    "jonmo": "BIRTH",
+    "jonmonibondhon": "BIRTH",
+    "nibondhon": "BIRTH",
+    "nibondhan": "BIRTH",
+    "nibandhan": "BIRTH",
+    "জন্ম": "BIRTH",
+    "নিবন্ধন": "BIRTH",
+    "tin": "TIN",
+    "etin": "TIN",
+    "tinno": "TIN",
+    "টিআইএন": "TIN",
+    "account": "BANK",
+    "accounts": "BANK",
+    "bank": "BANK",
+    "hisab": "BANK",
+    "hisheb": "BANK",
+    "branch": "BANK",
+    "হিসাব": "BANK",
+    "ব্যাংক": "BANK",
+    "অ্যাকাউন্ট": "BANK",
+    "card": "CARD",
+    "cards": "CARD",
+    "visa": "CARD",
+    "mastercard": "CARD",
+    "debit": "CARD",
+    "credit": "CARD",
+    "কার্ড": "CARD",
+    "passport": "PASSPORT",
+    "passports": "PASSPORT",
+    "পাসপোর্ট": "PASSPORT",
     "order": "ORDER",
     "orders": "ORDER",
     "orderno": "ORDER",
@@ -86,24 +126,31 @@ NEARBY_WORDS = 5
 @dataclass(frozen=True)
 class Entity:
     type: str
-    """PHONE, NID, or NUMBER when we cannot tell what it is."""
+    """PHONE, NID, BIRTH_REG, TIN, BANK, CARD, PASSPORT, EMAIL, or NUMBER when
+    we cannot tell what it is."""
     start: int
     """Where it sits in the original message."""
     end: int
     value: str
-    """The digits alone, so the same number always gets the same token."""
+    """The data alone, so the same value always gets the same token."""
     score: float
 
 
 def detect(message: str) -> list[Entity]:
     normalised = normalise(message)
 
-    found = []
+    found = [Entity("EMAIL", m.start(), m.end(), m.group(), 0.95) for m in EMAIL.finditer(message)]
+
+    for match in PASSPORT.finditer(message):
+        if _clue(message, match.start(), match.end()) == "PASSPORT":
+            found.append(Entity("PASSPORT", match.start(), match.end(), match.group(), 0.85))
+
     for match in NUMBER_RUN.finditer(normalised.text):
         entity = _classify(normalised, match)
         if entity is not None:
             found.append(entity)
-    return found
+
+    return _without_overlaps(found)
 
 
 def _classify(normalised: Normalised, match: re.Match) -> Entity | None:
@@ -117,24 +164,33 @@ def _classify(normalised: Normalised, match: re.Match) -> Entity | None:
     if (country_code or len(digits) == 11) and MOBILE.fullmatch(digits):
         return entity("PHONE", _phone_value(digits), 0.95)
 
+    clue = _clue(normalised.text, match.start(), match.end())
+
+    if clue == "ORDER" and len(digits) == 10:
+        return None
+    if clue == "BIRTH" and len(digits) == 17:
+        return entity("BIRTH_REG", digits, 0.9)
+    if clue == "NID" and len(digits) in (10, 13, 17):
+        return entity("NID", digits, 0.9)
+    if clue == "TIN" and len(digits) == 12:
+        return entity("TIN", digits, 0.9)
+    if clue == "BANK":
+        return entity("BANK", digits, 0.85)
+    if clue == "CARD" and _passes_luhn(digits):
+        return entity("CARD", digits, 0.9)
+    if clue == "PHONE" and MOBILE.fullmatch(digits):
+        return entity("PHONE", _phone_value(digits), 0.85)
+
+    if len(digits) == 16 and _passes_luhn(digits):
+        return entity("CARD", digits, 0.9)
     if len(digits) == 13:
         return entity("NID", digits, 0.9)
-
     if len(digits) == 17:
-        # A birth registration number is also 17 digits. Feature 3 tells them apart.
+        # A birth registration number is also 17 digits, so this may be either.
         return entity("NID", digits, 0.7)
 
-    if len(digits) == 10:
-        clue = _clue(normalised.text, match.start(), match.end())
-        if clue == "ORDER":
-            return None
-        if clue == "NID":
-            return entity("NID", digits, 0.9)
-        if clue == "PHONE" and MOBILE.fullmatch(digits):
-            return entity("PHONE", _phone_value(digits), 0.85)
-
-    # shortcut: any other long run is hidden as an unclear number, which is safe
-    # but noisy. Feature 3 names the bank, card, TIN and passport lengths.
+    # Any other long run is hidden as an unclear number: safe, but it will show
+    # up as a false alarm when the writer meant something harmless.
     return entity("NUMBER", digits, 0.5)
 
 
@@ -142,22 +198,45 @@ def _phone_value(digits: str) -> str:
     return digits if digits.startswith("0") else "0" + digits
 
 
+def _passes_luhn(digits: str) -> bool:
+    total = 0
+    for position, character in enumerate(reversed(digits)):
+        digit = int(character)
+        if position % 2:
+            digit *= 2
+            if digit > 9:
+                digit -= 9
+        total += digit
+    return total % 10 == 0
+
+
 def _clue(text: str, start: int, end: int) -> str | None:
-    """What the nearest naming word says this number is."""
+    """What the nearest naming word says this value is."""
     words = list(WORD.finditer(text))
     before = [word for word in words if word.end() <= start][-NEARBY_WORDS:]
     after = [word for word in words if word.start() >= end][:NEARBY_WORDS]
 
     best: str | None = None
-    best_distance = None
+    best_rank = None
     for word in before + after:
         written = word.group().lower()
         kind = STRONG_WORDS.get(written) or WEAK_WORDS.get(written)
         if kind is None:
             continue
-        # A strong word always beats a weak one, however far away it is.
-        rank = (0 if written in STRONG_WORDS else 1,)
         distance = start - word.end() if word.end() <= start else word.start() - end
-        if best_distance is None or rank + (distance,) < best_distance:
-            best, best_distance = kind, rank + (distance,)
+        # A strong word always beats a weak one, however far away it is.
+        rank = (0 if written in STRONG_WORDS else 1, distance)
+        if best_rank is None or rank < best_rank:
+            best, best_rank = kind, rank
     return best
+
+
+def _without_overlaps(found: list[Entity]) -> list[Entity]:
+    """Keeps the longest match where two overlap, so masking cannot cut a value
+    in half. An email holding a phone number is one email, not both."""
+    kept: list[Entity] = []
+    for entity in sorted(found, key=lambda e: (e.start - e.end, e.start)):
+        if any(entity.start < other.end and other.start < entity.end for other in kept):
+            continue
+        kept.append(entity)
+    return sorted(kept, key=lambda e: e.start)
