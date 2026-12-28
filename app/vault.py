@@ -98,3 +98,27 @@ class Vault:
             return self.fernet.decrypt(row[0]).decode()
         except InvalidToken:
             return None  # wrong key: we cannot read it, and we must not guess
+
+
+class MemoryVault:
+    """The same two methods as Vault, but nothing is written anywhere and the
+    whole thing is thrown away when the request ends.
+
+    The demo page uses this, so the demo stores nothing and needs no key.
+    """
+
+    def __init__(self) -> None:
+        self._tokens: dict[tuple[str, str], str] = {}
+        self._values: dict[str, str] = {}
+
+    def token_for(self, conversation_id: str, type_: str, value: str) -> str:
+        key = (type_, value)
+        if key not in self._tokens:
+            same_type = sum(1 for existing, _ in self._tokens if existing == type_)
+            token = f"[{type_}_{same_type + 1}]"
+            self._tokens[key] = token
+            self._values[token] = value
+        return self._tokens[key]
+
+    def value_for(self, conversation_id: str, token: str) -> str | None:
+        return self._values.get(token)

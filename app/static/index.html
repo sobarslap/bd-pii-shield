@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BD PII Shield — what the AI sees</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    font-family: "Nirmala UI", "Noto Sans Bengali", system-ui, sans-serif;
+    max-width: 60rem; margin: 0 auto; padding: 1.5rem; line-height: 1.5;
+  }
+  h1 { margin-bottom: 0.25rem; font-size: 1.5rem; }
+  .lead { margin-top: 0; opacity: 0.8; }
+  .warning {
+    border: 2px solid #b00020; background: #b000200f; color: inherit;
+    padding: 0.75rem 1rem; border-radius: 0.5rem; margin: 1rem 0;
+  }
+  .warning strong { color: #b00020; }
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  @media (max-width: 40rem) { .panes { grid-template-columns: 1fr; } }
+  h2 { font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  textarea, .output {
+    width: 100%; min-height: 9rem; box-sizing: border-box; padding: 0.75rem;
+    font: inherit; border: 1px solid currentColor; border-radius: 0.5rem;
+    background: transparent; color: inherit; white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .output { opacity: 0.95; }
+  ul { padding-left: 1.2rem; }
+  .unsure { opacity: 0.75; font-style: italic; }
+  footer { margin-top: 2rem; font-size: 0.9rem; opacity: 0.8; }
+  button { font: inherit; padding: 0.4rem 0.8rem; border-radius: 0.4rem; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<h1>BD PII Shield</h1>
+<p class="lead">Type a customer message on the left. The right side is exactly what would
+be sent to the AI model.</p>
+
+<div class="warning">
+  <strong>Please do not enter real personal data.</strong>
+  Use invented numbers only. This is a demonstration, not a service.
+  Nothing you type here is saved: the page keeps no record, writes nothing to disk,
+  and sends your text to no AI model.
+</div>
+
+<p><button id="example" type="button">Fill in an example</button></p>
+
+<div class="panes">
+  <div class="pane">
+    <h2>Customer message</h2>
+    <textarea id="message" spellcheck="false"
+      placeholder="Amar notun number 01712-345678, update kore den."></textarea>
+  </div>
+  <div class="pane">
+    <h2>What the AI sees</h2>
+    <div class="output" id="masked" aria-live="polite"></div>
+  </div>
+</div>
+
+<h2>What was found</h2>
+<ul id="found"></ul>
+
+<footer>
+  <p><strong>What this version does not hide:</strong> names and addresses. They need a
+  language model rather than a pattern, so they are still passed through. A number it
+  cannot identify is hidden anyway and marked unsure, which is why a harmless code is
+  sometimes hidden too.</p>
+  <p>Designed around the Personal Data Protection Act, 2026. This is not a compliance
+  certification and not legal advice.</p>
+</footer>
+
+<script>
+const message = document.querySelector('#message');
+const masked = document.querySelector('#masked');
+const found = document.querySelector('#found');
+let timer;
+
+document.querySelector('#example').addEventListener('click', () => {
+  message.value = 'Amar notun number 01712-345678, ar NID 1234567890123. '
+    + 'Order 9876543210 ta kothay? rahim.test@example.com e janaben.';
+  update();
+});
+
+message.addEventListener('input', () => {
+  clearTimeout(timer);
+  timer = setTimeout(update, 250);
+});
+
+async function update() {
+  try {
+    const response = await fetch('/demo/mask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: message.value }),
+    });
+    if (!response.ok) throw new Error(response.status);
+    show(await response.json());
+  } catch {
+    masked.textContent = 'The server is not answering. Is it still running?';
+    found.textContent = '';
+  }
+}
+
+function show(data) {
+  // textContent, never innerHTML: the message must never be read as HTML.
+  masked.textContent = data.masked;
+  found.textContent = '';
+  for (const item of data.found) {
+    const row = document.createElement('li');
+    const sure = Math.round(item.score * 100);
+    row.textContent = `${item.type} — ${sure}% sure`;
+    if (item.score < 0.8) {
+      row.classList.add('unsure');
+      row.textContent += ', hidden because we could not be certain';
+    }
+    found.appendChild(row);
+  }
+}
+</script>
+</body>
+</html>

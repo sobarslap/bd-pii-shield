@@ -23,3 +23,6 @@ evals/holdout/
 # Scores are generated. Run the script to get them again.
 evals/results/
 sent_to_model.jsonl
+
+# Local editor settings: it holds absolute paths from this computer.
+.claude/

@@ -13,13 +13,17 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from app.detect import detect
 from app.llm import FakeModel
 from app.mask import mask, restore
-from app.vault import Vault
+from app.vault import MemoryVault, Vault
 
 app = FastAPI(title="BD PII Shield")
+
+PAGE = Path(__file__).resolve().parent / "static" / "index.html"
 
 MISSING_KEY = (
     "PII_SHIELD_KEY is missing. Copy .env.example to .env and put a key in it. "
@@ -30,6 +34,10 @@ MISSING_KEY = (
 
 class ChatRequest(BaseModel):
     conversation_id: str
+    message: str
+
+
+class DemoRequest(BaseModel):
     message: str
 
 
@@ -75,6 +83,22 @@ def save_prompt(conversation_id: str, prompt: str, model: str) -> None:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/")
+def demo_page() -> FileResponse:
+    return FileResponse(PAGE)
+
+
+@app.post("/demo/mask")
+def demo_mask(request: DemoRequest) -> dict:
+    """What the demo page shows. It keeps nothing: the tokens live in memory for
+    this one request and are gone when it ends, so the page needs no key and
+    saves nothing a visitor types."""
+    masked = mask(request.message, "demo", MemoryVault())
+    found = [{"type": entity.type, "score": entity.score} for entity in detect(request.message)]
+
+    return {"masked": masked, "found": found}
 
 
 @app.post("/chat")
