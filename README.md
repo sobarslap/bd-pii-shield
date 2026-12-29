@@ -60,6 +60,31 @@ uv run ruff check .
 Nothing above needs an AI model installed. The default model is a stand-in that reaches no
 network, which is also what GitHub Actions uses, so the tests cost nothing and leak nothing.
 
+### In Docker
+
+```powershell
+docker build -t bd-pii-shield .
+```
+
+```powershell
+docker run --rm -p 8000:8000 -e PII_SHIELD_KEY=paste-a-key-here -v bd-pii-data:/data bd-pii-shield
+```
+
+The key is passed in at run time and never built into the image, so the image holds no secret.
+`/data` is the only writable place in the container — the vault, the wallet and the record of
+what was sent all live there — so without the `-v` it starts empty and forgets everything when
+it stops.
+
+The image runs as `nobody`, leaves out `pytest` and `ruff`, and contains no model. It is the
+shield on its own.
+
+A fresh container has an **empty wallet**, so `/chat` can mask and ask but has no customer to
+act for, and the action is refused. The demo page at `/` works fully, because it keeps
+everything in memory for the length of one request.
+
+> **Not yet tested in Docker.** This Dockerfile was written and checked without a Docker
+> daemon available — see [Known limits](#known-limits).
+
 ### With a real model
 
 Install [Ollama](https://ollama.com/), pull a model, and name it in `.env`:
@@ -273,6 +298,13 @@ Honest list. Each of these is a real gap, not a hypothetical.
 
 - **The detector has never been measured.** Everything above about what it catches is a
   description of the code, not evidence about the world.
+- **The image has never been built.** Docker is not installed on the machine this was written
+  on. What *was* tested: a clean directory holding only the files the Dockerfile copies, the
+  same `uv sync --locked --no-dev --no-install-project`, the same start command, and then
+  `/health`, `/`, `/demo/mask` and the two-step `/chat` flow, confirming the app writes only
+  into `PII_SHIELD_DATA` and leaves its own folder untouched. What that cannot test: the base
+  image, the pinned `uv` binary, the Linux build, the `nobody` user's permissions, and the
+  health check inside a container. Run `docker build -t bd-pii-shield .` before trusting it.
 - **Names and addresses pass straight through.** Deliberate. See above.
 - **No authentication.** `/chat` trusts the `user_id` it is given, and `/erase` will erase any
   customer named. A real service must sign people in. This one is a demonstration.

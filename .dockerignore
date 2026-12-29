@@ -1,0 +1,34 @@
+# The Dockerfile copies only pyproject.toml, uv.lock and app/, so nothing else
+# reaches the image anyway. This file is the second lock on that door: it keeps
+# secrets and junk out of the build context, so they cannot be copied by
+# accident if someone adds a COPY line later.
+
+# Never. The key lives in .env and belongs nowhere near an image.
+.env
+.env.*
+!.env.example
+
+# Local machines, not the image.
+.venv/
+.tools/
+.git/
+.github/
+.claude/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Data written by running the app. The container makes its own in /data.
+*.db
+sent_to_model.jsonl
+evals/results/
+evals/holdout/
+
+# Not needed to run the server.
+tests/
+evals/
+README.md
+CLAUDE.md
+Dockerfile
+.dockerignore
