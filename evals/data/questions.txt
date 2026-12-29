@@ -1,0 +1,62 @@
+# Questions for the answer-quality test (evals/answer_quality.py).
+#
+# WRITTEN BY CLAUDE, like synthetic.jsonl. Same warning applies: the assistant
+# that wrote the shield also wrote these, so they lean towards cases it handles.
+# Replace them with your own 50 before quoting any result as evidence.
+#
+# Most of these carry personal data on purpose. A question with nothing to hide
+# tells you nothing about whether hiding hurts, but a few are here anyway: if
+# masking somehow damaged those, something is badly wrong.
+#
+# Every value is invented. Lines starting with # are ignored. One question per line.
+
+Please change my registered number to 01712345678.
+My number 01812345678 is no longer in use, what should I do?
+Can you check if 01912345678 is linked to my account?
+I want to add 01612345678 as a backup number.
+Which number is on my account, 01712345678 or 01812345678?
+Amar notun number 01745678912, update kore den.
+Vai amar number 01876543210 e OTP ashe na keno?
+Ami 01911223344 ei number ta remove korte chai.
+আমার নম্বর ০১৭১২৩৪৫৬৭৮ পরিবর্তন করতে চাই।
+আমার নম্বর ০১৮৫৫৫৫৫৫৫৫ এ লগইন হচ্ছে না।
+My NID is 1990123456789, can you verify my account with it?
+I submitted NID 4512398765 last week and heard nothing back.
+Amar nid 1987654321098 diye account khola, eta thik ache?
+Is birth registration 19950512345678901 accepted instead of NID?
+Can I use passport BR1234567 for verification?
+My TIN is 123456789012, do you need it for the business account?
+Please send my statement to rahim.uddin42@gmail.com.
+My email tanvir.hasan09@outlook.com is not receiving anything from you.
+Change my email to s.akter.1988@yahoo.com please.
+Bank account 0152034567891 is not receiving my transfers.
+Amar bank hisab 1023456789012 e taka dhukche na.
+My card 4539578763621486 was declined at an agent point.
+Please block card 5425233430109903, I lost my wallet.
+I sent money to 01423456789 by mistake, can it be reversed?
+Transfer 500 taka from my account to 01798765432.
+My old number was 01734567890 and my new one is 01634567890, please swap them.
+NID 1990123456789 and phone 01712345678 both need correcting.
+আমার কার্ড ৪৫৩৯৫৭৮৭৬৩৬২১৪৮৬ বন্ধ করে দিন।
+আমার ব্যাংক হিসাব ২০৩৪৫৬৭৮৯০১২ যাচাই করুন।
+Amar email farhana.k21@gmail.com e receipt pathan.
+How long does it take to update a phone number?
+What documents do I need to open an account?
+What is the cash out charge for 1000 taka?
+How do I reset my PIN?
+My PIN is blocked after three wrong attempts, what now?
+Is there a daily limit on sending money?
+Why does the app crash when I open the send money screen?
+Where is the nearest agent point in Mirpur 10?
+Do you charge extra for sending to a different operator?
+How long does KYC verification usually take?
+Order 9876543210 has not arrived, can you check?
+I was charged 1250 taka but the receipt says 1150.
+Transaction ID 8A4KD92LQ7 failed but the money was deducted.
+Invoice 20240815 appears twice in my statement.
+Can I get a statement for 01/08/2025 to 31/08/2025?
+আপনাদের অফিস কখন খোলা থাকে?
+Cash out charge koto percent?
+Ekta transaction duibar hoye gese, refund kivabe pabo?
+Can I turn off notifications?
+Your agent at Dhanmondi 27 refused to do a cash out today.

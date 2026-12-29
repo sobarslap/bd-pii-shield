@@ -208,8 +208,63 @@ That script is the only source of a detection number in this file. It prints pre
 recall and 95% ranges, and writes every miss and every false alarm to `evals/results/`, so
 the failures can be read rather than summarised.
 
-Also not done yet: the comparison against Microsoft Presidio, and the test of whether hiding
-data makes the AI's answers worse. Both need the same labelled messages.
+### Against Microsoft Presidio
+
+**On Claude's own messages, not yours.** `evals/data/synthetic.jsonl` is 70 messages written
+by the same assistant that wrote the detector, so our column is self-marked and should be
+read as "the pipeline works", not "the detector is good". Rerun it on `dev.jsonl` the day
+that file exists:
+
+```powershell
+uv run python evals/compare_presidio.py evals/data/synthetic.jsonl
+```
+
+| System | Hidden | Recall | Precision | Missed | False alarms |
+|---|---|---|---|---|---|
+| ours | 46/47 | 0.98 | 1.00 | 1 | 0 |
+| presidio | 40/47 | 0.85 | 0.49 | 7 | 5 |
+| presidio + BD phone | 43/47 | 0.91 | 0.46 | 4 | 5 |
+
+Hidden at all, by type:
+
+| Type | Real | ours | presidio | presidio + BD phone |
+|---|---|---|---|---|
+| PHONE | 23 | 1.00 | 1.00 | 1.00 |
+| EMAIL | 5 | 1.00 | 1.00 | 1.00 |
+| TIN | 2 | 1.00 | 1.00 | 1.00 |
+| NID | 5 | 1.00 | 0.60 | 1.00 |
+| BANK | 4 | 1.00 | 0.75 | 0.75 |
+| CARD | 3 | 1.00 | 0.67 | 0.67 |
+| BIRTH_REG | 3 | 1.00 | 0.67 | 1.00 |
+| PASSPORT | 2 | 0.50 | 0.00 | 0.00 |
+
+**How the comparison was kept fair.** Presidio was asked only for the types we also look for,
+so it is not marked down for the names, places and dates it finds and we do not. The
+Bangladeshi phone recognizer it was given matches Bangla digits as well as Latin ones, so no
+part of the gap is a handicap imposed on it.
+
+**Read it with three things in mind.** First, the messages were written by the author of the
+detector, which biases the result in our favour and against Presidio by exactly the same
+amount. Second, Presidio is a general framework for many countries and this is eight
+Bangladeshi formats; beating it here means a narrow tool beat a broad one at the narrow
+thing. Third, the interesting column is precision, not recall — Presidio's 0.49 is mostly it
+finding the right digits and giving them the wrong name, which for a masking tool is not a
+leak. Adding the phone recognizer *lowered* its precision, because the new pattern overlaps
+recognizers it already had.
+
+### Does masking make the answers worse?
+
+```powershell
+uv run python evals/answer_quality.py ask evals/data/questions.txt qwen2.5:3b
+uv run python evals/answer_quality.py score evals/results/grades.txt
+```
+
+`ask` puts each question to the model twice, once masked and once as written, and writes the
+two answers as A and B in an order chosen by a coin toss and recorded only in a separate key
+file. You grade without knowing which is which; `score` joins your grades to the key.
+
+**Not yet graded.** The pairs have been generated, but grading them is a human job and
+nobody has done it. No result is claimed here.
 
 ### Two local models, measured
 

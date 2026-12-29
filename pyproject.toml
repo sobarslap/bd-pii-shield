@@ -13,8 +13,10 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "presidio-analyzer>=2.2.366",
     "pytest",
     "ruff",
+    "spacy>=3.8.21",
 ]
 
 [tool.uv]

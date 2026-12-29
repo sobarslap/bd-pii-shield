@@ -1,0 +1,70 @@
+{"id": "syn-001", "language": "english", "text": "Please update my number to 01712345678, the old one is not working.", "spans": [{"type": "PHONE", "start": 27, "end": 38}]}
+{"id": "syn-002", "language": "english", "text": "I cannot log in. My registered mobile is 01812-345678 and my NID is 1990123456789.", "spans": [{"type": "PHONE", "start": 41, "end": 53}, {"type": "NID", "start": 68, "end": 81}]}
+{"id": "syn-003", "language": "english", "text": "Kindly send the statement to rahim.uddin42@gmail.com instead.", "spans": [{"type": "EMAIL", "start": 29, "end": 52}]}
+{"id": "syn-004", "language": "english", "text": "My card ending in trouble again - full number 4539578763621486. Please block it.", "spans": [{"type": "CARD", "start": 46, "end": 62}]}
+{"id": "syn-005", "language": "english", "text": "Account number 0152034567891 at Dutch Bangla, Mirpur branch. Transfer failed twice.", "spans": [{"type": "BANK", "start": 15, "end": 28}]}
+{"id": "syn-006", "language": "english", "text": "TIN 123456789012 for the business account verification you asked about.", "spans": [{"type": "TIN", "start": 4, "end": 16}]}
+{"id": "syn-007", "language": "english", "text": "Passport BR1234567 - do you accept this instead of NID for KYC?", "spans": [{"type": "PASSPORT", "start": 9, "end": 18}]}
+{"id": "syn-008", "language": "english", "text": "Old number +8801912345678, new number 01612345678. Please switch them today.", "spans": [{"type": "PHONE", "start": 11, "end": 25}, {"type": "PHONE", "start": 38, "end": 49}]}
+{"id": "syn-009", "language": "english", "text": "Birth registration 19950512345678901 is what I used at the agent point.", "spans": [{"type": "BIRTH_REG", "start": 19, "end": 36}]}
+{"id": "syn-010", "language": "english", "text": "Contact me on 01555-123456 after 5pm, I am at work before that.", "spans": [{"type": "PHONE", "start": 14, "end": 26}]}
+{"id": "syn-011", "language": "english", "text": "Send OTP to 01398765432 please, I am not receiving anything.", "spans": [{"type": "PHONE", "start": 12, "end": 23}]}
+{"id": "syn-012", "language": "english", "text": "My email on file is wrong. It should be s.akter.1988@yahoo.com not the old one.", "spans": [{"type": "EMAIL", "start": 40, "end": 62}]}
+{"id": "syn-013", "language": "banglish", "text": "Vai amar number ta change kore den, notun ta 01745678912.", "spans": [{"type": "PHONE", "start": 45, "end": 56}]}
+{"id": "syn-014", "language": "banglish", "text": "Amar nid number 4512398765 ei ta diye account khola ache ki na dekhen.", "spans": [{"type": "NID", "start": 16, "end": 26}]}
+{"id": "syn-015", "language": "banglish", "text": "Taka pathaite partesi na. Amar number 01876543210, help koren plz.", "spans": [{"type": "PHONE", "start": 38, "end": 49}]}
+{"id": "syn-016", "language": "banglish", "text": "Apnara amar jonmo nibondhon 20010715987654321 ta verify koren nai keno?", "spans": [{"type": "BIRTH_REG", "start": 28, "end": 45}]}
+{"id": "syn-017", "language": "banglish", "text": "Ami 01911223344 theke 01811223344 e transfer dite chai, hocche na.", "spans": [{"type": "PHONE", "start": 4, "end": 15}, {"type": "PHONE", "start": 22, "end": 33}]}
+{"id": "syn-018", "language": "banglish", "text": "Bank hisab 1023456789012 e taka dhukse na, 3 din hoye gelo.", "spans": [{"type": "BANK", "start": 11, "end": 24}]}
+{"id": "syn-019", "language": "banglish", "text": "Amar card 5425233430109903 block kore den, hariye felsi.", "spans": [{"type": "CARD", "start": 10, "end": 26}]}
+{"id": "syn-020", "language": "banglish", "text": "Notun number 01634567890 add korte chai, purano ta 01734567890 chilo.", "spans": [{"type": "PHONE", "start": 13, "end": 24}, {"type": "PHONE", "start": 51, "end": 62}]}
+{"id": "syn-021", "language": "banglish", "text": "Amar email tanvir.hasan09@outlook.com e statement pathan.", "spans": [{"type": "EMAIL", "start": 11, "end": 37}]}
+{"id": "syn-022", "language": "banglish", "text": "NID 1987654321098 ar phone 01512345678 duita e update lagbe.", "spans": [{"type": "NID", "start": 4, "end": 17}, {"type": "PHONE", "start": 27, "end": 38}]}
+{"id": "syn-023", "language": "banglish", "text": "Vai ami ekta vul number e taka pathaisi, 01423456789. Ferot ana jabe?", "spans": [{"type": "PHONE", "start": 41, "end": 52}]}
+{"id": "syn-024", "language": "banglish", "text": "Amar tin certificate er number 987654321012, eta lagbe ki?", "spans": [{"type": "TIN", "start": 31, "end": 43}]}
+{"id": "syn-025", "language": "banglish", "text": "Passport ta EB7654321, NID nai amar kache ekhon.", "spans": [{"type": "PASSPORT", "start": 12, "end": 21}]}
+{"id": "syn-026", "language": "banglish", "text": "Number: 0 1 7 2 3 4 5 6 7 8 9 - space diye likhlam, kaj hoy ki na dekhi.", "spans": [{"type": "PHONE", "start": 8, "end": 29}]}
+{"id": "syn-027", "language": "banglish", "text": "Amar husband er number 01798765432 e notification jay, amar tate na.", "spans": [{"type": "PHONE", "start": 23, "end": 34}]}
+{"id": "syn-028", "language": "bangla", "text": "আমার নম্বর ০১৭১২৩৪৫৬৭৮ পরিবর্তন করে দিন।", "spans": [{"type": "PHONE", "start": 11, "end": 22}]}
+{"id": "syn-029", "language": "bangla", "text": "আমার জাতীয় পরিচয়পত্র নম্বর ১৯৮৮১২৩৪৫৬৭৮৯ যাচাই করুন।", "spans": [{"type": "NID", "start": 29, "end": 42}]}
+{"id": "syn-030", "language": "bangla", "text": "টাকা পাঠাতে পারছি না। আমার নম্বর ০১৮৫৫৫৫৫৫৫৫, একটু দেখুন।", "spans": [{"type": "PHONE", "start": 33, "end": 44}]}
+{"id": "syn-031", "language": "bangla", "text": "আমার ব্যাংক হিসাব ২০৩৪৫৬৭৮৯০১২ তে টাকা জমা হয়নি।", "spans": [{"type": "BANK", "start": 18, "end": 30}]}
+{"id": "syn-032", "language": "bangla", "text": "ইমেইল ঠিকানা nusrat.jahan@bracu.ac.bd এ পাঠিয়ে দিন।", "spans": [{"type": "EMAIL", "start": 13, "end": 37}]}
+{"id": "syn-033", "language": "bangla", "text": "আমার জন্ম নিবন্ধন ১৯৯৯০৩২১১২৩৪৫৬৭৮৯ দিয়ে হিসাব খোলা।", "spans": [{"type": "BIRTH_REG", "start": 18, "end": 35}]}
+{"id": "syn-034", "language": "bangla", "text": "পুরানো নম্বর ০১৯৮৭৬৫৪৩২১ বাদ দিয়ে নতুন ০১৬৮৭৬৫৪৩২১ যোগ করুন।", "spans": [{"type": "PHONE", "start": 13, "end": 24}, {"type": "PHONE", "start": 40, "end": 51}]}
+{"id": "syn-035", "language": "bangla", "text": "আমার কার্ড ৪৫৩৯৫৭৮৭৬৩৬২১৪৮৬ হারিয়ে গেছে, বন্ধ করুন।", "spans": [{"type": "CARD", "start": 11, "end": 27}]}
+{"id": "syn-036", "language": "mixed", "text": "আমার number 01712987654 e OTP ashe na, please check koren.", "spans": [{"type": "PHONE", "start": 12, "end": 23}]}
+{"id": "syn-037", "language": "mixed", "text": "NID ১৯৯১১২৩৪৫৬৭৮৯ and phone 01898765432 both need updating.", "spans": [{"type": "NID", "start": 4, "end": 17}, {"type": "PHONE", "start": 28, "end": 39}]}
+{"id": "syn-038", "language": "mixed", "text": "Amar ইমেইল farhana.k21@gmail.com e receipt পাঠান।", "spans": [{"type": "EMAIL", "start": 11, "end": 32}]}
+{"id": "syn-039", "language": "mixed", "text": "Account ০১৫২০৩৪৫৬৭৮৯১ ta check koren, balance mismatch dekhacche.", "spans": [{"type": "BANK", "start": 8, "end": 21}]}
+{"id": "syn-040", "language": "mixed", "text": "ভাই my number is 01345678901, ekhon e lagbe.", "spans": [{"type": "PHONE", "start": 17, "end": 28}]}
+{"id": "syn-041", "language": "english", "text": "My order 9876543210 has not arrived yet. It has been eight days.", "spans": []}
+{"id": "syn-042", "language": "banglish", "text": "Order number 1234567890 ta kothay ache? Tracking dekhacche na.", "spans": []}
+{"id": "syn-043", "language": "english", "text": "I was charged 1250 taka but the receipt says 1150. Please check.", "spans": []}
+{"id": "syn-044", "language": "banglish", "text": "Cash out charge koto? 1000 taka te koto kata jabe?", "spans": []}
+{"id": "syn-045", "language": "english", "text": "Transaction ID 8A4KD92LQ7 failed. Money deducted, not received.", "spans": []}
+{"id": "syn-046", "language": "bangla", "text": "আমার লেনদেন ৫০০০ টাকা কেটে নিয়েছে কিন্তু পাঠায়নি।", "spans": []}
+{"id": "syn-047", "language": "english", "text": "The app crashes every time I open the send money screen.", "spans": []}
+{"id": "syn-048", "language": "banglish", "text": "App ta kaj korche na, update dilam tao same problem.", "spans": []}
+{"id": "syn-049", "language": "english", "text": "What are your office hours during Ramadan?", "spans": []}
+{"id": "syn-050", "language": "banglish", "text": "Agent point kothay pabo Mirpur 10 e?", "spans": []}
+{"id": "syn-051", "language": "english", "text": "Invoice 20240815 is showing twice in my statement.", "spans": []}
+{"id": "syn-052", "language": "bangla", "text": "আপনাদের সেবা খুব ভালো, ধন্যবাদ।", "spans": []}
+{"id": "syn-053", "language": "english", "text": "My PIN is blocked after three wrong attempts. How do I reset?", "spans": []}
+{"id": "syn-054", "language": "banglish", "text": "PIN bhule gechi, reset korbo kivabe?", "spans": []}
+{"id": "syn-055", "language": "english", "text": "Reference 445566 was given by your agent on the phone.", "spans": []}
+{"id": "syn-056", "language": "banglish", "text": "Apnader helpline e 20 minute dhore wait korchi, keu dhore na.", "spans": []}
+{"id": "syn-057", "language": "english", "text": "Please confirm the daily send limit for a verified account.", "spans": []}
+{"id": "syn-058", "language": "bangla", "text": "দৈনিক সর্বোচ্চ কত টাকা পাঠানো যায়?", "spans": []}
+{"id": "syn-059", "language": "english", "text": "Ticket 7781234 was closed without anyone contacting me.", "spans": []}
+{"id": "syn-060", "language": "banglish", "text": "Amar complaint ta 3 bar korsi, kono reply nai.", "spans": []}
+{"id": "syn-061", "language": "english", "text": "Does the 2.5 percent cash out fee apply to agent transactions too?", "spans": []}
+{"id": "syn-062", "language": "mixed", "text": "Balance 3500 taka dekhacche but ami 4000 rekhechilam.", "spans": []}
+{"id": "syn-063", "language": "english", "text": "Statement for 01/08/2025 to 31/08/2025 please.", "spans": []}
+{"id": "syn-064", "language": "banglish", "text": "Notification off kora jabe? Onek beshi ashe.", "spans": []}
+{"id": "syn-065", "language": "english", "text": "Your agent at Dhanmondi 27 refused to do a cash out today.", "spans": []}
+{"id": "syn-066", "language": "bangla", "text": "অ্যাপে লগইন করতে পারছি না, পাসওয়ার্ড ঠিক আছে।", "spans": []}
+{"id": "syn-067", "language": "english", "text": "Is there a fee for sending to a different operator?", "spans": []}
+{"id": "syn-068", "language": "banglish", "text": "Ekta transaction duibar hoye gese, refund lagbe.", "spans": []}
+{"id": "syn-069", "language": "english", "text": "How long does KYC verification usually take?", "spans": []}
+{"id": "syn-070", "language": "banglish", "text": "Kon kon document lagbe account khulte?", "spans": []}

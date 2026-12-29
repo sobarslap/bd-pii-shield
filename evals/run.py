@@ -25,6 +25,7 @@ import json
 import math
 import sys
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -93,7 +94,9 @@ def wilson(successes: int, trials: int, z: float = 1.96) -> tuple[float, float]:
     return (max(0.0, centre - margin), min(1.0, centre + margin))
 
 
-def score(messages: list[dict]) -> dict:
+def score(messages: list[dict], find: Callable[[str], list] = detect) -> dict:
+    """Scores whatever `find` returns, so our detector and Presidio are judged
+    by exactly the same code. Anything with .type, .start, .end and .value does."""
     truth = defaultdict(int)
     caught_by_type = defaultdict(int)
     caught_at_all = defaultdict(int)
@@ -105,7 +108,7 @@ def score(messages: list[dict]) -> dict:
     misses, false_alarms = [], []
 
     for message in messages:
-        found = detect(message["text"])
+        found = find(message["text"])
         language = message["language"]
 
         for span in message["spans"]:

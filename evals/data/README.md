@@ -1,10 +1,24 @@
 # The test messages
 
-**`example.jsonl` is three examples of the file format, written by Claude so the
-script can be tested. It is not the test set and it never counts towards a score.**
+## What is in here, and which files count
+
+| File | Who wrote it | Counts towards a score? |
+|---|---|---|
+| `example.jsonl` | Claude | **No.** Three lines showing the format. |
+| `synthetic.jsonl` | Claude, via `build_synthetic.py` | **No.** 70 messages for checking the pipeline runs. |
+| `questions.txt` | Claude | **No.** 50 questions for the answer-quality test. |
+| `dev.jsonl` | **You and your friends** | **Yes.** Does not exist yet. |
+
+**Why Claude's messages cannot count.** The same assistant wrote the detector and
+those messages, so both carry the same blind spots. It will write the cases it
+already handles and not think of the ones it does not: the NID with a typo, the
+number broken across a line, the customer who writes their phone three different
+ways in one message. A score measured on them reads high and means nothing. They
+exist so the scripts can be run and shown to work, and for no other reason.
 
 You and your friends write the real messages. Put the 200 development messages in
 `dev.jsonl` in this folder. Keep the 100 final messages **outside this project**.
+Until `dev.jsonl` exists, the scores table in the main README stays empty.
 
 ## How to write a message
 
