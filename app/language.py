@@ -32,7 +32,7 @@ BANGLISH_WORDS = frozenset(
     notun puran purano
     taka poisa
     bolun bolen bolo bolchi janan janai jante
-    chaile chacchi chai_na
+    chaile chacchi
     lagbe lagche lage
     bhalo valo kharap
     onek ektu kichu kisu
@@ -45,7 +45,28 @@ BANGLISH_WORDS = frozenset(
     peyechi payni pabo
     taratari aste somoy
     bhai apa bondhu
-    hoilo holo chilo
+    hoilo holo chilo hoy
+    """.split()
+    # Added after measuring. Fifteen realistic support messages were run past
+    # the list above and six were missed, all for the same reason: the message
+    # was plainly Banglish but only one listed word appeared in it. These are
+    # the words that were carrying those messages.
+    #
+    # Note the shape: these comments sit outside the string. Putting them
+    # inside it fed "and", "the" and "but" into the list through .split(),
+    # which flagged ordinary English on the spot.
+    + """
+    kaj thik bhule gechi dorkar somossa
+    korche korchen korsi kortese
+    parchi parchhi parbo pari parini
+    cholche jacche jachche pacchi pachchi
+    bujhte bujhi deri shesh ashe
+    ekhono kothao kichui beshi kom
+    """.split()
+    # Shorthand. Bangladeshi texting drops vowels constantly and the list
+    # caught none of it, so "amr number ta change koren" read as English.
+    + """
+    amr tmr tomr apnr
     """.split()
 )
 

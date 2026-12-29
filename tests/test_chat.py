@@ -6,7 +6,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.llm import PHONE_TOKEN, ModelReply, ToolCall
-from app.main import app, get_model, get_wallet, vault_at
+from app.main import (
+    NOTHING_CHANGED,
+    PLEASE_WRITE_IN,
+    app,
+    get_model,
+    get_wallet,
+    vault_at,
+)
 from app.wallet import Wallet
 from tests.signin import headers_for, set_up
 
@@ -197,14 +204,24 @@ def test_no_notice_for_a_message_that_asked_for_nothing(client):
     assert body["notice"] is None
 
 
-def test_no_notice_when_a_number_is_mentioned_but_no_change_asked_for(client):
+def test_nothing_changed_is_not_said_when_no_change_was_asked_for(client):
+    """Renamed and split after the Banglish list was fixed.
+
+    This used to assert there was no notice at all, and it passed only because
+    the word list could not see that "amar number ..., eta ki thik ache?" is
+    Banglish. It is. The two notices were always separate: one says a change
+    was ignored, the other says the model is poor at this language. Only the
+    first depends on a change having been asked for, so only the first is
+    absent here. Asserting both sides is stricter than the original.
+    """
     using(DoesNothingModel)
     try:
         body = send(client, f"amar number {PHONE}, eta ki thik ache?")
     finally:
         app.dependency_overrides.clear()
 
-    assert body["notice"] is None
+    assert NOTHING_CHANGED not in (body["notice"] or "")
+    assert PLEASE_WRITE_IN in body["notice"]
 
 
 def test_a_banglish_message_is_told_which_languages_work(client):

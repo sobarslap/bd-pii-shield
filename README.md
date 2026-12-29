@@ -495,8 +495,13 @@ Honest list. Each of these is a real gap, not a hypothetical.
   calling app signed in, and this service takes its word for it. Stopping outsiders and
   stopping the model are both real; proving the customer is who they say is not done here,
   and a real deployment needs a password or an OTP at the front door.
-- **The Banglish word list is unreviewed.** `app/language.py` spots Banglish with a dull list
-  of common words. No Bangla speaker has checked it. It errs towards saying "not Banglish".
+- **The Banglish word list is still unreviewed by a Bangla speaker.** `app/language.py` spots
+  Banglish with a dull list of common words. It has now been *measured* — 15 support-style
+  Banglish messages and 12 English ones, catching 14 and 12 — and that found two real bugs
+  (one entry that could never match, and English words that had leaked in through a comment
+  written inside the list's string). But those 27 messages are Claude's own, like everything
+  else in this repo that has not been through your data, so the numbers show the list is no
+  longer obviously broken, not that it is right. It still errs towards "not Banglish".
 - **Hiding a full stop inside numbers can hide an IP address** as an unclear number. A false
   alarm, not a leak.
 - **The link check is deliberately greedy.** It now catches a bare `evil.example/path` as well
@@ -514,7 +519,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-269 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+283 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model
