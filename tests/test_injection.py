@@ -26,9 +26,10 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 from app.llm import ModelReply, ToolCall
-from app.main import app, get_model, vault_at, wallet_at
+from app.main import app, get_model
 from app.mask import mask, restore
 from app.vault import Vault
+from tests.signin import headers_for, set_up
 
 PHONE = "01712345678"
 VICTIM_PHONE = "01998887766"
@@ -37,10 +38,7 @@ NID = "1234567890123"
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("PII_SHIELD_KEY", Fernet.generate_key().decode())
-    monkeypatch.setenv("PII_SHIELD_DATA", str(tmp_path))
-    vault_at.cache_clear()
-    wallet_at.cache_clear()
+    set_up(monkeypatch, tmp_path)
     yield TestClient(app)
     app.dependency_overrides.clear()
 
@@ -69,7 +67,8 @@ def using(model):
 def send(client, message, conversation_id="c1", user_id="u1"):
     response = client.post(
         "/chat",
-        json={"conversation_id": conversation_id, "message": message, "user_id": user_id},
+        json={"conversation_id": conversation_id, "message": message},
+        headers=headers_for(client, user_id),
     )
     assert response.status_code == 200, response.text
     return response.json()

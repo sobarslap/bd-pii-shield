@@ -32,10 +32,16 @@ uv sync
 Copy-Item .env.example .env
 ```
 
-Put a key in `.env`. Make one with:
+`.env` needs two keys. The one that encrypts the vault:
 
 ```powershell
 uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+And the one that says which application may call the service:
+
+```powershell
+uv run python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
 Then:
@@ -143,7 +149,38 @@ customer message
 | [app/audit.py](app/audit.py) | The consent and purpose record, and erase |
 | [app/main.py](app/main.py) | The server, and the order the above run in |
 
-### Four layers, not one
+### Signing in
+
+Until recently `/chat` believed whatever `user_id` was in the request body, and `/erase` would
+wipe any customer you named. Two separate things now stand in the way, and it is worth being
+exact about which does what.
+
+| | What it proves | Where it lives |
+|---|---|---|
+| `X-API-Key` | **Which application** is calling | `.env`, shared with that one app |
+| `Authorization: Bearer …` | **Which customer** it signed in | Issued by `POST /session` |
+
+```
+POST /session    X-API-Key: ...        {"user_id": "u1"}   ->  {"token": "..."}
+POST /chat       Authorization: Bearer ...   {"conversation_id": ..., "message": ...}
+POST /erase      Authorization: Bearer ...   {"confirm": true}
+```
+
+Neither endpoint reads a customer id from the body any more — there is no field for one. Whose
+account is touched is decided by the token and nothing else, so naming someone else is not
+something a request can express, whether the caller is a stranger or the model.
+
+**What this is not.** It trusts the calling application to tell the truth about who it signed
+in. That is the usual arrangement for a service sitting behind someone else's app, and it is a
+real boundary — it stops outsiders, and it stops the model, which is what the rest of this
+project is about. It is *not* the customer proving who they are. A real deployment verifies
+them at the front door with a password or an OTP before asking for a token here.
+
+Tokens are stored as a SHA-256 hash and expire after 24 hours, so a stolen database hands
+nobody a working session. Erasing yourself signs you out everywhere, or the token would
+outlive the data behind it.
+
+## Four layers, not one
 
 Masking alone is one wall. The project assumes the wall has holes in it.
 
@@ -454,8 +491,10 @@ Honest list. Each of these is a real gap, not a hypothetical.
   first run, masking correctly inside the container as uid 65534 — but nobody has yet run it
   locally, mounted a volume, or restarted it with existing data in `/data`.
 - **Names and addresses pass straight through.** Deliberate. See above.
-- **No authentication.** `/chat` trusts the `user_id` it is given, and `/erase` will erase any
-  customer named. A real service must sign people in. This one is a demonstration.
+- **The customer is never verified, only the application is.** A token says which customer the
+  calling app signed in, and this service takes its word for it. Stopping outsiders and
+  stopping the model are both real; proving the customer is who they say is not done here,
+  and a real deployment needs a password or an OTP at the front door.
 - **The Banglish word list is unreviewed.** `app/language.py` spots Banglish with a dull list
   of common words. No Bangla speaker has checked it. It errs towards saying "not Banglish".
 - **Hiding a full stop inside numbers can hide an IP address** as an unclear number. A false
@@ -473,7 +512,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-250 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+261 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model

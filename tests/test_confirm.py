@@ -5,11 +5,11 @@ else, and that anything short of a clear yes changes nothing.
 """
 
 import pytest
-from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 from app.confirm import Confirmations, is_confirmation
-from app.main import app, get_wallet, vault_at, waiting_at, wallet_at
+from app.main import app, get_wallet
+from tests.signin import headers_for, set_up
 
 PHONE = "01712345678"
 OTHER = "01998887766"
@@ -17,18 +17,15 @@ OTHER = "01998887766"
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("PII_SHIELD_KEY", Fernet.generate_key().decode())
-    monkeypatch.setenv("PII_SHIELD_DATA", str(tmp_path))
-    vault_at.cache_clear()
-    wallet_at.cache_clear()
-    waiting_at.cache_clear()
+    set_up(monkeypatch, tmp_path)
     return TestClient(app)
 
 
 def say(client, message, conversation_id="c1", user_id="u1"):
     answer = client.post(
         "/chat",
-        json={"conversation_id": conversation_id, "message": message, "user_id": user_id},
+        json={"conversation_id": conversation_id, "message": message},
+        headers=headers_for(client, user_id),
     )
     assert answer.status_code == 200, answer.text
     return answer.json()

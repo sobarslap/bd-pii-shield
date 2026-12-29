@@ -3,12 +3,12 @@ back in the reply. All values here are invented examples for the code.
 """
 
 import pytest
-from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 from app.llm import PHONE_TOKEN, ModelReply, ToolCall
-from app.main import app, get_model, get_wallet, vault_at, wallet_at
+from app.main import app, get_model, get_wallet, vault_at
 from app.wallet import Wallet
+from tests.signin import headers_for, set_up
 
 PHONE = "01712345678"
 NID = "1234567890123"
@@ -16,17 +16,15 @@ NID = "1234567890123"
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("PII_SHIELD_KEY", Fernet.generate_key().decode())
-    monkeypatch.setenv("PII_SHIELD_DATA", str(tmp_path))
-    vault_at.cache_clear()
-    wallet_at.cache_clear()
+    set_up(monkeypatch, tmp_path)
     return TestClient(app)
 
 
 def send(client, message, conversation_id="chat-1", user_id="u1"):
     response = client.post(
         "/chat",
-        json={"conversation_id": conversation_id, "message": message, "user_id": user_id},
+        json={"conversation_id": conversation_id, "message": message},
+        headers=headers_for(client, user_id),
     )
 
     assert response.status_code == 200, response.text
@@ -246,26 +244,30 @@ def test_an_english_message_is_never_asked_to_change_language(client):
 
 
 def test_erase_without_confirm_only_says_what_would_go(client):
-    client.post("/chat", json={"conversation_id": "c1", "user_id": "u1",
-                               "message": "my number is 01712345678"})
+    who = headers_for(client, "u1")
+    client.post("/chat", json={"conversation_id": "c1",
+                               "message": "my number is 01712345678"}, headers=who)
 
-    answer = client.post("/erase", json={"user_id": "u1"}).json()
+    answer = client.post("/erase", json={}, headers=who).json()
 
     assert answer["confirmed"] is False
     assert answer["would_erase"]["vault_entries"] >= 1
     # Nothing went: asking again still reports the same thing to erase.
-    again = client.post("/erase", json={"user_id": "u1"}).json()
+    again = client.post("/erase", json={}, headers=who).json()
     assert again["would_erase"] == answer["would_erase"]
 
 
 def test_erase_with_confirm_actually_erases(client):
-    client.post("/chat", json={"conversation_id": "c1", "user_id": "u1",
-                               "message": "my number is 01712345678"})
+    who = headers_for(client, "u1")
+    client.post("/chat", json={"conversation_id": "c1",
+                               "message": "my number is 01712345678"}, headers=who)
 
-    receipt = client.post("/erase", json={"user_id": "u1", "confirm": True}).json()
+    receipt = client.post("/erase", json={"confirm": True}, headers=who).json()
 
     assert receipt["confirmed"] is True
     assert receipt["erased"]["vault_entries"] >= 1
-    assert client.post("/erase", json={"user_id": "u1"}).json()["would_erase"] == {
+    assert client.post("/erase", json={}, headers=headers_for(client, "u1")).json()[
+        "would_erase"
+    ] == {
         "vault_entries": 0, "log_events": 0
     }

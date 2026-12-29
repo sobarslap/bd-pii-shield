@@ -7,12 +7,13 @@ back in the reply that goes to the customer.
 
 import json
 import os
+import secrets
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
@@ -30,6 +31,7 @@ from app.llm import (
     asked_to_change_a_number,
 )
 from app.mask import mask, restore, types_in
+from app.sessions import Sessions
 from app.tools import check as check_tool
 from app.tools import run as run_tool
 from app.vault import MemoryVault, Vault
@@ -83,9 +85,8 @@ MISSING_KEY = (
 class ChatRequest(BaseModel):
     conversation_id: str
     message: str = Field(max_length=MAX_MESSAGE)
-    user_id: str | None = None
-    """Who is signed in, decided by the app that calls us. The model never gets
-    a say in whose account an action touches."""
+    # Who you are is NOT in here. It comes from the session token, so a caller
+    # cannot name someone else, and the model never gets a say either.
 
 
 class DemoRequest(BaseModel):
@@ -96,8 +97,11 @@ class DemoChatRequest(BaseModel):
     messages: list[Annotated[str, Field(max_length=MAX_MESSAGE)]] = Field(max_length=12)
 
 
-class EraseRequest(BaseModel):
+class SessionRequest(BaseModel):
     user_id: str
+
+
+class EraseRequest(BaseModel):
     confirm: bool = False
     """Erasing cannot be undone. Without this, the reply only says what would
     go. A mistyped id used to wipe the wrong customer with no warning."""
@@ -136,6 +140,15 @@ def waiting_at(path: str) -> Confirmations:
 
 def get_waiting() -> Confirmations:
     return waiting_at(str(data_dir() / "confirmations.db"))
+
+
+@lru_cache
+def sessions_at(path: str) -> Sessions:
+    return Sessions(path)
+
+
+def get_sessions() -> Sessions:
+    return sessions_at(str(data_dir() / "sessions.db"))
 
 
 @lru_cache
@@ -202,6 +215,56 @@ async def safe_validation_error(request: Request, error: RequestValidationError)
 async def model_down(request: Request, error: ModelUnavailable) -> JSONResponse:
     """Says the model is down, and nothing about the message that was being sent."""
     return JSONResponse(status_code=503, content={"detail": str(error)})
+
+
+NOT_SIGNED_IN = "Send a session token: Authorization: Bearer <token>."
+BAD_KEY = "Unknown application."
+
+
+def check_api_key(x_api_key: Annotated[str | None, Header()] = None) -> None:
+    """Which application is calling. The key lives in .env, never in the code.
+
+    compare_digest, not ==, so a wrong key takes the same time to reject
+    whatever it looks like.
+    """
+    expected = os.environ.get("PII_SHIELD_API_KEY")
+    if not expected:
+        raise RuntimeError(
+            "PII_SHIELD_API_KEY is missing. Put one in .env. Make it with: "
+            'uv run python -c "import secrets; print(secrets.token_urlsafe(32))"'
+        )
+    if not x_api_key or not secrets.compare_digest(x_api_key, expected):
+        raise HTTPException(status_code=401, detail=BAD_KEY)
+
+
+def signed_in(
+    sessions: Annotated[Sessions, Depends(get_sessions)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> str:
+    """Whose account this request may touch. The only source of that answer.
+
+    Nothing in the body and nothing the model says can change it.
+    """
+    prefix = "Bearer "
+    if not authorization or not authorization.startswith(prefix):
+        raise HTTPException(status_code=401, detail=NOT_SIGNED_IN)
+    user_id = sessions.user_for(authorization[len(prefix) :])
+    if not user_id:
+        raise HTTPException(status_code=401, detail=NOT_SIGNED_IN)
+    return user_id
+
+
+@app.post("/session", dependencies=[Depends(check_api_key)])
+def start_session(
+    request: SessionRequest,
+    sessions: Annotated[Sessions, Depends(get_sessions)],
+) -> dict:
+    """Gives the calling application a token for one of its customers.
+
+    This trusts that application to have signed the customer in properly. It
+    is not the customer proving who they are: see app/sessions.py.
+    """
+    return {"token": sessions.create(request.user_id), "expires_in_hours": 24}
 
 
 @app.get("/health")
@@ -304,7 +367,7 @@ def answer_a_confirmation(
     result = run_tool(
         ToolCall(held.tool, {held.field: held.token}),
         request.conversation_id,
-        request.user_id,
+        user_id,
         vault,
         wallet,
     )
@@ -332,8 +395,8 @@ def chat(
     log: Annotated[AuditLog, Depends(get_audit)],
     model: Annotated[Model, Depends(get_model)],
     waiting: Annotated[Confirmations, Depends(get_waiting)],
+    user_id: Annotated[str, Depends(signed_in)],
 ) -> dict:
-    user_id = request.user_id or ""
     masked_message = mask(request.message, request.conversation_id, vault, user_id)
 
     # Is this the customer agreeing to a change we already asked them about?
@@ -372,7 +435,7 @@ def chat(
     if answer.tool_call is not None:
         # Checked, but not carried out. The model may ask; only the customer
         # may agree. See app/confirm.py for why.
-        result = check_tool(answer.tool_call, request.conversation_id, request.user_id, vault)
+        result = check_tool(answer.tool_call, request.conversation_id, user_id, vault)
         action = {"status": result.status, "tool": result.tool, "reason": result.reason}
         log.record(
             user_id,
@@ -405,6 +468,8 @@ def erase_customer(
     request: EraseRequest,
     vault: Annotated[Vault, Depends(get_vault)],
     log: Annotated[AuditLog, Depends(get_audit)],
+    sessions: Annotated[Sessions, Depends(get_sessions)],
+    user_id: Annotated[str, Depends(signed_in)],
 ) -> dict:
     """Removes everything we hold about one customer and returns a receipt.
 
@@ -412,10 +477,12 @@ def erase_customer(
     carrying confirm actually removes anything. Changing a phone number needs
     the customer's yes, and erasing them is the larger of the two.
 
-    A real service must also check that the caller is that customer, or staff
-    acting on their written request. This demo signs nobody in, so it cannot.
+    You can only erase yourself. The customer comes from the session token, so
+    naming someone else is not something the request can even express.
     """
     if not request.confirm:
-        return preview_erase(request.user_id, vault, log)
-    receipt = erase(request.user_id, vault, log)
+        return preview_erase(user_id, vault, log)
+    receipt = erase(user_id, vault, log)
+    # Signed out everywhere, or the token would outlive the data behind it.
+    sessions.forget(user_id)
     return {"confirmed": True, **receipt}

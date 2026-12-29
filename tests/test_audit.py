@@ -9,9 +9,10 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 from app.audit import AuditLog, erase, preview_erase
-from app.main import app, vault_at, wallet_at
+from app.main import app
 from app.mask import mask, restore
 from app.vault import Vault
+from tests.signin import headers_for, set_up
 
 PHONE = "01712345678"
 NID = "1234567890123"
@@ -29,10 +30,7 @@ def vault(tmp_path):
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("PII_SHIELD_KEY", Fernet.generate_key().decode())
-    monkeypatch.setenv("PII_SHIELD_DATA", str(tmp_path))
-    vault_at.cache_clear()
-    wallet_at.cache_clear()
+    set_up(monkeypatch, tmp_path)
     return TestClient(app)
 
 
@@ -49,8 +47,9 @@ def test_the_log_keeps_who_why_when_and_which_types(log):
 
 
 def test_the_log_holds_no_raw_value_after_a_real_chat(client, tmp_path):
-    client.post("/chat", json={"conversation_id": "c1", "user_id": "u1",
-                               "message": f"amar number {PHONE} ar NID {NID}"})
+    client.post("/chat",
+                json={"conversation_id": "c1", "message": f"amar number {PHONE} ar NID {NID}"},
+                headers=headers_for(client, "u1"))
 
     written = (tmp_path / "audit.db").read_bytes()
 
@@ -63,9 +62,11 @@ def test_a_chat_and_an_action_are_both_recorded(client, tmp_path):
     """Both steps are written down separately: what the model asked for, and
     what the customer agreed to. Who authorised a change is the question an
     audit log exists to answer."""
-    client.post("/chat", json={"conversation_id": "c1", "user_id": "u1",
-                               "message": f"amar notun number {PHONE}, update kore den"})
-    client.post("/chat", json={"conversation_id": "c1", "user_id": "u1", "message": "yes"})
+    who = headers_for(client, "u1")
+    client.post("/chat",
+                json={"conversation_id": "c1",
+                      "message": f"amar notun number {PHONE}, update kore den"}, headers=who)
+    client.post("/chat", json={"conversation_id": "c1", "message": "yes"}, headers=who)
 
     purposes = [event["purpose"] for event in AuditLog(tmp_path / "audit.db").events_for("u1")]
 
@@ -115,20 +116,21 @@ def test_erasing_an_unknown_customer_is_not_an_error(log, vault):
 def test_the_erase_endpoint_asks_before_it_erases(client):
     """Was one step, now two. Rewritten for the change, and made stricter: it
     now also proves the first call leaves everything where it was."""
-    client.post("/chat", json={"conversation_id": "c1", "user_id": "u1",
-                               "message": f"amar number {PHONE}"})
+    who = headers_for(client, "u1")
+    client.post("/chat", json={"conversation_id": "c1", "message": f"amar number {PHONE}"},
+                headers=who)
 
-    asked = client.post("/erase", json={"user_id": "u1"})
+    asked = client.post("/erase", json={}, headers=who)
     assert asked.status_code == 200
     assert asked.json()["confirmed"] is False
     assert asked.json()["would_erase"]["vault_entries"] == 1
 
     # Nothing has gone yet.
-    assert client.post("/erase", json={"user_id": "u1"}).json()["would_erase"][
+    assert client.post("/erase", json={}, headers=who).json()["would_erase"][
         "vault_entries"
     ] == 1
 
-    done = client.post("/erase", json={"user_id": "u1", "confirm": True})
+    done = client.post("/erase", json={"confirm": True}, headers=who)
     assert done.status_code == 200
     assert done.json()["confirmed"] is True
     assert done.json()["erased"]["vault_entries"] == 1
