@@ -83,10 +83,25 @@ def overlaps(spans: list[dict], start: int, end: int) -> bool:
 
 
 def read_raw(path: str) -> list[str]:
-    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        # A traceback here helps nobody. This is the first command a new
+        # person runs, and the file it wants is one they have to write.
+        raise SystemExit(
+            f"{path} does not exist yet.\n\n"
+            "It holds the messages you want to label, one per line, written by\n"
+            "you and your friends with invented numbers. Lines starting with #\n"
+            "are ignored, so you can keep notes in it.\n\n"
+            f"Make a starter file with:\n"
+            f"    uv run python evals/label.py --new {path}\n"
+        ) from None
     messages = [line.strip() for line in lines if line.strip() and not line.startswith("#")]
     if not messages:
-        raise SystemExit(f"{path}: no messages found")
+        raise SystemExit(
+            f"{path} has no messages in it yet, only blank lines or # notes.\n"
+            "Add one message per line, then run this again."
+        )
     return messages
 
 
@@ -159,6 +174,44 @@ def label_one(text: str, ask_type=None, ask_language=None, ask_extra=None) -> di
     return {"language": language, "text": text, "spans": spans}
 
 
+STARTER = """\
+# Your messages, one per line. Lines starting with # are ignored, so these
+# notes can stay.
+#
+# INVENTED DATA ONLY. No real phone number, NID or name belongs in here.
+#
+# Aim for about 200 lines, and make roughly half of them contain no personal
+# data at all. Those matter as much as the others: they are the only way a
+# false alarm can be counted. Order numbers, prices, dates and tracking
+# codes are exactly what the detector has to learn to leave alone.
+#
+# Mix the languages. Banglish, Bangla, English, and messages that switch
+# halfway. Write them the way people actually type: short, lower case, with
+# dashes and spaces inside numbers.
+#
+# Delete these notes or leave them, it makes no difference.
+#
+# Two examples of the shape, left commented out on purpose. They are
+# Claude's sentences, and if they were live they would become dev-001 and
+# dev-002 and quietly put Claude's writing into your measured set.
+#
+#   amar notun number 01712-345678, update kore den
+#   order 9876543210 ta kothay? tracking dekhacche na
+
+"""
+
+
+def write_starter(path: str) -> None:
+    """Writes the template, and never over the top of real work."""
+    target = Path(path)
+    if target.exists():
+        raise SystemExit(f"{path} already exists. Not touching it.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(STARTER, encoding="utf-8")
+    print(f"Wrote {path}. Open it, add your messages one per line, then run:")
+    print(f"    uv run python evals/label.py {path} evals/data/dev.jsonl")
+
+
 def main(raw_path: str, out_path: str) -> None:
     messages = read_raw(raw_path)
     out = Path(out_path)
@@ -196,6 +249,12 @@ def main(raw_path: str, out_path: str) -> None:
 if __name__ == "__main__":
     # Bangla text in a Windows console dies on cp1252 without this.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: python evals/label.py <raw.txt> <out.jsonl>")
-    main(sys.argv[1], sys.argv[2])
+    if len(sys.argv) == 3 and sys.argv[1] == "--new":
+        write_starter(sys.argv[2])
+    elif len(sys.argv) == 3:
+        main(sys.argv[1], sys.argv[2])
+    else:
+        raise SystemExit(
+            "usage: python evals/label.py <raw.txt> <out.jsonl>\n"
+            "   or: python evals/label.py --new <raw.txt>"
+        )

@@ -9,7 +9,16 @@ import json
 
 import pytest
 
-from evals.label import KEYS, candidates, label_one, main, overlaps, read_raw, show
+from evals.label import (
+    KEYS,
+    candidates,
+    label_one,
+    main,
+    overlaps,
+    read_raw,
+    show,
+    write_starter,
+)
 from evals.run import LABEL_TYPES, read_messages
 
 
@@ -214,3 +223,57 @@ def test_replacing_a_span_says_so(capsys):
     typed = iter(["AB-99-1234", ""])
     label_one(text, answers("n", "n"), answers("3"), lambda: next(typed))
     assert "replacing the NID" in capsys.readouterr().out
+
+
+# --- the first command a new person runs -----------------------------------
+
+
+def test_a_missing_raw_file_explains_itself(tmp_path):
+    """It used to raise FileNotFoundError from inside pathlib. The first
+    command anyone runs should not answer with a traceback."""
+    with pytest.raises(SystemExit) as stopped:
+        read_raw(str(tmp_path / "raw.txt"))
+
+    said = str(stopped.value)
+    assert "does not exist yet" in said
+    assert "--new" in said
+    assert "Traceback" not in said
+
+
+def test_a_raw_file_with_only_notes_says_so(tmp_path):
+    raw = tmp_path / "raw.txt"
+    raw.write_text("# a note\n\n   \n", encoding="utf-8")
+
+    with pytest.raises(SystemExit) as stopped:
+        read_raw(str(raw))
+
+    assert "no messages in it yet" in str(stopped.value)
+
+
+def test_the_starter_file_has_no_live_messages_in_it(tmp_path):
+    """The examples in the template are Claude's. Live, they would become
+    dev-001 and dev-002 and put Claude's writing into a measured set."""
+    raw = tmp_path / "raw.txt"
+    write_starter(str(raw))
+
+    with pytest.raises(SystemExit) as stopped:
+        read_raw(str(raw))
+    assert "no messages in it yet" in str(stopped.value)
+
+
+def test_the_starter_warns_against_real_data(tmp_path):
+    raw = tmp_path / "raw.txt"
+    write_starter(str(raw))
+
+    assert "INVENTED DATA ONLY" in raw.read_text(encoding="utf-8")
+
+
+def test_the_starter_never_overwrites_work_already_done(tmp_path):
+    raw = tmp_path / "raw.txt"
+    raw.write_text("amar number lagbe\n", encoding="utf-8")
+
+    with pytest.raises(SystemExit) as stopped:
+        write_starter(str(raw))
+
+    assert "Not touching it" in str(stopped.value)
+    assert raw.read_text(encoding="utf-8") == "amar number lagbe\n"

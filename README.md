@@ -238,6 +238,12 @@ To fill this in, collect real messages, label them with the helper (it computes 
 character offsets, so you never count them by hand), and score them:
 
 ```powershell
+uv run python evals/label.py --new evals/data/raw.txt
+```
+
+That writes a template. Put your messages in it, one per line, then:
+
+```powershell
 uv run python evals/label.py evals/data/raw.txt evals/data/dev.jsonl
 ```
 
@@ -519,7 +525,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-283 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+288 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model
