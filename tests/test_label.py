@@ -11,6 +11,7 @@ import pytest
 
 from evals.label import (
     KEYS,
+    ask,
     candidates,
     label_one,
     main,
@@ -277,3 +278,64 @@ def test_the_starter_never_overwrites_work_already_done(tmp_path):
 
     assert "Not touching it" in str(stopped.value)
     assert raw.read_text(encoding="utf-8") == "amar number lagbe\n"
+
+
+# --- answers that arrive with extra words on them --------------------------
+
+
+def replies(*lines):
+    queue = list(lines)
+    return lambda _prompt="": queue.pop(0)
+
+
+PASTED = [
+    ("1    banglish", "1"),
+    ("p    phone  (01712-445566)", "p"),
+    ("  X  ", "x"),
+    ("2 bangla", "2"),
+]
+
+
+@pytest.mark.parametrize(("typed", "meant"), PASTED)
+def test_a_pasted_answer_still_counts(monkeypatch, typed, meant):
+    """People paste a crib sheet line, not a single character. Being told off
+    for that 200 times would be the tool's fault."""
+    monkeypatch.setattr("builtins.input", replies(typed))
+
+    assert ask("? ", {"1", "2", "p", "x"}) == meant
+
+
+def test_a_wrong_word_is_still_refused(monkeypatch, capsys):
+    """Taking the first word must not become taking the first letter:
+    "pizza" is not "p"."""
+    monkeypatch.setattr("builtins.input", replies("pizza", "p"))
+
+    assert ask("? ", {"p", "x"}) == "p"
+    assert "please answer one of" in capsys.readouterr().out
+
+
+def test_an_empty_line_asks_again(monkeypatch):
+    monkeypatch.setattr("builtins.input", replies("", "   ", "x"))
+
+    assert ask("? ", {"p", "x"}) == "x"
+
+
+def test_a_typed_value_keeps_its_spaces(monkeypatch):
+    """The "anything missed?" answer is a real value, read whole. If it went
+    through ask() it would be cut at the first space and "AB 99 1234" would
+    become "AB". The suggester only offers "99 1234" here, so the human has
+    to type the rest, and the correction has to survive being typed."""
+    text = "passport AB 99 1234 lagbe"
+    assert [text[a:b] for a, b in candidates(text)] == ["99 1234"]
+
+    monkeypatch.setattr(
+        "builtins.input",
+        replies("1", "x", "AB 99 1234", "s", ""),
+    )
+
+    labelled = label_one(text)
+
+    assert len(labelled["spans"]) == 1
+    only = labelled["spans"][0]
+    assert only["type"] == "PASSPORT"
+    assert text[only["start"]:only["end"]] == "AB 99 1234"

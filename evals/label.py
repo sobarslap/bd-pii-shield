@@ -120,10 +120,17 @@ def show(text: str, start: int, end: int) -> str:
 
 
 def ask(question: str, allowed: set[str]) -> str:
+    """Takes the first word, so a pasted line still answers the question.
+
+    Someone copying a crib sheet pastes "1    banglish", not "1", and being
+    told off for it 200 times would be the tool's fault, not theirs. Only the
+    menu questions go through here. A value typed at "anything missed?" is
+    read whole, because a real value can contain spaces.
+    """
     while True:
-        answer = input(question).strip().lower()
-        if answer in allowed:
-            return answer
+        words = input(question).strip().lower().split()
+        if words and words[0] in allowed:
+            return words[0]
         print(f"    please answer one of: {' '.join(sorted(allowed))}")
 
 
