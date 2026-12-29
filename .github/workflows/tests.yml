@@ -23,3 +23,48 @@ jobs:
         run: uv run --locked ruff check .
       - name: Test
         run: uv run --locked pytest -q
+
+  # Its own job, not another step above, so it runs at the same time as the
+  # tests and a broken Dockerfile shows up as its own red mark rather than
+  # hiding behind a test failure.
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build -t bd-pii-shield .
+
+      - name: Start it
+        # No key: /health and /demo/mask need none, because the demo keeps its
+        # tokens in memory for one request. Nothing here reaches a model.
+        run: docker run -d --name shield -p 8000:8000 bd-pii-shield
+
+      - name: It answers
+        run: |
+          for _ in $(seq 30); do
+            curl -fs http://localhost:8000/health && exit 0
+            sleep 1
+          done
+          echo "The container never answered on /health. Its log:"
+          docker logs shield
+          exit 1
+
+      - name: It hides a number
+        # Building only proves the image compiles. This proves the shield works
+        # inside it.
+        run: |
+          curl -fs -X POST http://localhost:8000/demo/mask \
+            -H 'Content-Type: application/json' \
+            --data '{"message":"Amar number 01712-345678."}' \
+            | tee /dev/stderr | grep -q '\[PHONE_1\]'
+
+      - name: It is not running as root
+        run: |
+          id="$(docker exec shield id -u)"
+          echo "running as uid $id"
+          test "$id" != "0"

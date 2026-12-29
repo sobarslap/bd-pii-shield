@@ -82,8 +82,9 @@ A fresh container has an **empty wallet**, so `/chat` can mask and ask but has n
 act for, and the action is refused. The demo page at `/` works fully, because it keeps
 everything in memory for the length of one request.
 
-> **Not yet tested in Docker.** This Dockerfile was written and checked without a Docker
-> daemon available — see [Known limits](#known-limits).
+> **Never built yet.** This Dockerfile was written without a Docker daemon available. GitHub
+> Actions builds it, starts it and checks it on every push, so the first push will say
+> whether it works — see [Known limits](#known-limits).
 
 ### With a real model
 
@@ -304,7 +305,8 @@ Honest list. Each of these is a real gap, not a hypothetical.
   `/health`, `/`, `/demo/mask` and the two-step `/chat` flow, confirming the app writes only
   into `PII_SHIELD_DATA` and leaves its own folder untouched. What that cannot test: the base
   image, the pinned `uv` binary, the Linux build, the `nobody` user's permissions, and the
-  health check inside a container. Run `docker build -t bd-pii-shield .` before trusting it.
+  health check inside a container. GitHub Actions now covers all of those on every push, so
+  the first push settles it — but until then, this is unproven.
 - **Names and addresses pass straight through.** Deliberate. See above.
 - **No authentication.** `/chat` trusts the `user_id` it is given, and `/erase` will erase any
   customer named. A real service must sign people in. This one is a demonstration.
@@ -335,5 +337,10 @@ Several of them are leak tests: they run the real flow and then search every out
 saved prompt, the audit database, the reply, the error messages — for the raw value, and fail
 if it appears anywhere it should not.
 
-GitHub Actions runs `ruff check .` and `pytest -q` on every push, with the stand-in model, so
-no key and no model is needed and nothing reaches a network.
+GitHub Actions runs two jobs on every push, side by side:
+
+- **test** — `ruff check .` and `pytest -q`, with the stand-in model, so no key and no model
+  is needed and nothing reaches a network.
+- **Docker image** — builds the image, starts it, waits for `/health`, checks that
+  `/demo/mask` really hides a number inside the container, and checks it is not running as
+  root. Nothing is pushed to a registry.
