@@ -5,7 +5,7 @@ The messages below are examples for the code only. They are not the test set.
 
 import pytest
 
-from evals.run import check_message, read_messages, score, wilson
+from evals.run import check_message, lines_of, read_messages, score, wilson
 
 MESSAGES = [
     {
@@ -83,3 +83,43 @@ def test_a_repeated_id_is_refused(tmp_path):
 
     with pytest.raises(SystemExit, match="more than once"):
         read_messages(str(path))
+
+
+# --- files the person has to make themselves -------------------------------
+
+
+def test_a_missing_file_names_the_step_that_makes_it(tmp_path):
+    """Three scripts took a path on the command line and answered a missing
+    file with a pathlib traceback. Every one of those files is something the
+    person produces at an earlier step, so the message has to say which."""
+    with pytest.raises(SystemExit) as stopped:
+        lines_of(str(tmp_path / "nope.jsonl"), "Run the thing that makes it.")
+
+    said = str(stopped.value)
+    assert "does not exist yet" in said
+    assert "Run the thing that makes it." in said
+
+
+def test_read_messages_points_at_the_labeller(tmp_path):
+    with pytest.raises(SystemExit) as stopped:
+        read_messages(str(tmp_path / "dev.jsonl"))
+
+    assert "label.py" in str(stopped.value)
+
+
+def test_a_file_that_exists_is_read_normally(tmp_path):
+    path = tmp_path / "there.txt"
+    path.write_text("one\ntwo\n", encoding="utf-8")
+
+    assert lines_of(str(path), "unused") == ["one", "two"]
+
+
+def test_an_unreadable_file_is_not_silently_treated_as_missing(tmp_path):
+    """Only FileNotFoundError is turned into advice. A directory, or a file
+    that cannot be decoded, is a different problem and must not be reported
+    as "you have not made this yet"."""
+    folder = tmp_path / "a_folder"
+    folder.mkdir()
+
+    with pytest.raises(OSError):
+        lines_of(str(folder), "unused")

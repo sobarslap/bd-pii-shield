@@ -37,10 +37,31 @@ LANGUAGES = {"banglish", "bangla", "english", "mixed"}
 RESULTS = Path(__file__).resolve().parent / "results"
 
 
+def lines_of(path: str, hint: str) -> list[str]:
+    """Reads a file the person named on the command line.
+
+    A traceback out of pathlib tells them nothing they can act on. Every one
+    of these files is something they have to produce first, so the message
+    says which step makes it.
+    """
+    try:
+        return Path(path).read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        raise SystemExit(f"{path} does not exist yet.\n\n{hint}") from None
+
+
+MAKE_DEV = (
+    "It is the labelled set the scores are measured on. Make it by labelling\n"
+    "your messages:\n"
+    "    uv run python evals/label.py --new evals/data/raw.txt   (first time)\n"
+    "    uv run python evals/label.py evals/data/raw.txt evals/data/dev.jsonl"
+)
+
+
 def read_messages(path: str) -> list[dict]:
     """Reads the file and refuses anything that would make the scores wrong."""
     messages = []
-    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    lines = lines_of(path, MAKE_DEV)
     for number, line in enumerate(lines, start=1):
         if not line.strip():
             continue

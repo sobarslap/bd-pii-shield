@@ -36,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.llm import ModelUnavailable, OllamaModel  # noqa: E402
 from app.mask import mask, restore  # noqa: E402
 from app.vault import MemoryVault  # noqa: E402
-from evals.run import share, wilson  # noqa: E402
+from evals.run import lines_of, share, wilson  # noqa: E402
 
 RESULTS = Path(__file__).resolve().parent / "results"
 SHEET = RESULTS / "answer_pairs.jsonl"
@@ -44,7 +44,14 @@ KEY = RESULTS / "answer_key.jsonl"
 
 
 def read_questions(path: str) -> list[tuple[str, str]]:
-    lines = [line.strip() for line in Path(path).read_text(encoding="utf-8").splitlines()]
+    lines = [
+        line.strip()
+        for line in lines_of(
+            path,
+            "It holds the questions to ask, one per line. evals/data/questions.txt\n"
+            "is the one that ships with the project.",
+        )
+    ]
     questions = [line for line in lines if line and not line.startswith("#")]
     if not questions:
         raise SystemExit(f"{path}: no questions found")
@@ -134,12 +141,26 @@ def write_lines(path: Path, rows: list[dict]) -> None:
 def read_lines(path: Path) -> list[dict]:
     if not path.exists():
         raise SystemExit(f"{path} is missing. Run 'ask' first.")
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    return [
+        json.loads(line)
+        for line in lines_of(
+            str(path),
+            "It is written by the 'ask' step. Run that first:\n"
+            "    uv run python evals/answer_quality.py ask "
+            "evals/data/questions.txt <model>",
+        )
+        if line
+    ]
 
 
 def read_grades(path: str) -> dict[str, str]:
-    grades = {}
-    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), start=1):
+    grades: dict[str, str] = {}
+    lines = lines_of(
+        path,
+        "It is your grades: one line per pair, A or B. Read the sheet at\n"
+        "evals/results/answer_pairs.jsonl and write them into this file.",
+    )
+    for number, line in enumerate(lines, start=1):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
