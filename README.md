@@ -267,8 +267,19 @@ uv run python evals/answer_quality.py score evals/results/grades.txt
 two answers as A and B in an order chosen by a coin toss and recorded only in a separate key
 file. You grade without knowing which is which; `score` joins your grades to the key.
 
-**Not yet graded.** The pairs have been generated, but grading them is a human job and
-nobody has done it. No result is claimed here.
+**Generated, not yet graded.** 50 pairs were produced with `qwen2.5:3b`, every one with
+something readable on both sides, the masked answer landing on A 22 times and on B 28. Five
+pairs came out word for word identical, so those are ties whatever anyone thinks.
+
+Grading is a human job and nobody has done it, so **no result is claimed here.** Open
+`evals/results/answer_pairs.jsonl`, write one line per question into a grades file, and run
+`score`. Do not open `answer_key.jsonl` first — it is the only thing keeping the grading
+honest.
+
+One thing already visible without grading: where the two sides differ, it is usually the
+model being inconsistent rather than masking costing anything. Asked the cash-out charge on
+1000 taka, one side said 5 taka and the other 50. Both were invented. Masking changed
+nothing about that.
 
 ### Two local models, measured
 
@@ -364,8 +375,12 @@ should read it as one. Masking lowers risk; it does not make a service lawful.
 
 Honest list. Each of these is a real gap, not a hypothetical.
 
-- **The detector has never been measured.** Everything above about what it catches is a
-  description of the code, not evidence about the world.
+- **The detector has never been measured on anyone else's messages.** Everything above about
+  what it catches comes from 70 messages Claude wrote, which the same assistant's detector
+  then marked. It scored 1.00. Treat that as evidence the scripts run and nothing more.
+- **The answer-quality pairs are ungraded.** The sheet exists; no human has read it.
+- **The 50 questions behind it are Claude's too**, so they lean towards cases the shield
+  handles.
 - **The image has never been built on a developer's machine.** Docker is not installed on the
   machine this was written on, so it is built only in GitHub Actions. That does cover the
   base image, the Linux build, the non-root user and the health check — it went green on the
