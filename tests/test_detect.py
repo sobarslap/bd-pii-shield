@@ -1,6 +1,8 @@
 """All numbers in these tests are invented. They are examples for the code only,
 and they never count towards the scores in the README."""
 
+import pytest
+
 from app.detect import detect
 
 
@@ -164,3 +166,81 @@ def test_a_passport_is_found_even_when_the_word_nid_is_closer():
     """
     found = detect("Passport ta EB7654321, NID nai amar kache ekhon.")
     assert [entity.type for entity in found if entity.value == "EB7654321"] == ["PASSPORT"]
+
+
+# --- found by running the detector over 200 collected messages -------------
+
+
+def test_an_address_without_a_dot_after_the_at_is_still_hidden():
+    """"r12shuvo@gmail", typed in a hurry, went out in the clear because the
+    pattern demanded a .com. The person has still told us their address."""
+    found = detect("my email r12shuvo@gmail e otp jay na keno")
+
+    assert [(e.type, e.value) for e in found] == [("EMAIL", "r12shuvo@gmail")]
+
+
+def test_a_full_address_still_works():
+    found = detect("mail korun shuvo.rahman@example.co.uk ei thikanay")
+
+    assert [(e.type, e.value) for e in found] == [("EMAIL", "shuvo.rahman@example.co.uk")]
+
+
+def test_a_tin_of_the_wrong_length_is_still_hidden():
+    """A TIN is twelve digits. This one is nine, and leaked entirely: too
+    short even for the unclear-number fallback. Someone who mistypes their
+    TIN is exactly who needs it hidden."""
+    found = detect("tin 445-882-990 na dile ki account hobe na?")
+
+    assert [(e.type, e.value) for e in found] == [("TIN", "445882990")]
+
+
+def test_a_correct_tin_scores_higher_than_a_malformed_one():
+    right = detect("amar tin 123456789012 ta lagbe")[0]
+    wrong = detect("amar tin 445882990 ta lagbe")[0]
+
+    assert right.type == wrong.type == "TIN"
+    assert right.score > wrong.score
+
+
+def test_a_card_that_fails_the_checksum_is_still_called_a_card():
+    """Luhn is there to stop us calling any sixteen digits a card. It is not
+    there to overrule the word "card" beside them. This was being hidden as
+    an unclear NUMBER: safe, but the audit log recorded the wrong kind."""
+    found = detect("amr card number ta 4456 7781 2290 0031 kaj kortese na")
+
+    assert [(e.type, e.value) for e in found] == [("CARD", "4456778122900031")]
+
+
+def test_a_valid_card_still_scores_higher():
+    good = detect("amar card 4539578763621486 ta block koren")[0]
+    typo = detect("amar card 4456778122900031 ta block koren")[0]
+
+    assert good.type == typo.type == "CARD"
+    assert good.score > typo.score
+
+
+# --- the short-run guard, which is what keeps the above affordable ---------
+
+
+SHORT_AND_ORDINARY = [
+    "routing number 090260325 ta thik ki na ektu bolen",
+    "amr otp 882211 keu chaise call e",
+    "dob 1998-07-12 dilam kyc te but match hocche na",
+    "ticket number CARE-99210, kono reply nai",
+    "complaint id 77213 er update ki",
+    "remittance ashar kotha silo 25000, 2 din holo",
+    "2026 er notun charge list ta kothay pabo",
+]
+
+
+@pytest.mark.parametrize("message", SHORT_AND_ORDINARY)
+def test_a_short_run_without_a_strong_word_is_left_alone(message):
+    """Letting nine-digit runs through at all is only safe because of this.
+    Prices, years, dates, OTPs, reference and routing numbers are all this
+    short, and hiding them is a false alarm. "number" is not enough: it sits
+    beside a routing number as readily as beside a phone."""
+    assert detect(message) == []
+
+
+def test_a_short_run_with_a_strong_word_is_hidden():
+    assert detect("amar nid 123456789 ta dekhen") != []

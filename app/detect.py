@@ -19,12 +19,18 @@ from app.normalise import Normalised, digits_only, normalise
 # A run of 10 or more digits. Only a written "+" marks 880 as a country code: a
 # bare 8801712345678 is 13 digits, which is also an NID length, so the digits
 # stay in the run and the words nearby decide.
-NUMBER_RUN = re.compile(r"(?<![\d+])(\+880)?(\d{10,20})(?!\d)")
+# Nine, not ten. A nine-digit run is only kept when an explicit type word
+# sits beside it: see the guard in _classify. Without that guard this floor
+# would hide routing numbers, dates and reference codes.
+NUMBER_RUN = re.compile(r"(?<![\d+])(\+880)?(\d{9,20})(?!\d)")
 
 # A Bangladeshi mobile number, with or without its leading 0.
 MOBILE = re.compile(r"0?1[3-9]\d{8}")
 
-EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+# The part after the dot is optional. Someone typing "r12shuvo@gmail" in a
+# hurry has still told us their address, and requiring the .com let it
+# through in the clear.
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*")
 
 # shortcut: we could not confirm the official passport format, so we only read a
 # letters-then-digits code as a passport when the word "passport" sits beside it.
@@ -200,18 +206,36 @@ def _classify(normalised: Normalised, match: re.Match, words: "Words") -> Entity
 
     clue = _clue(words, match.start(), match.end())
 
+    # Short runs are mostly prices, dates, years, OTPs, reference codes and
+    # routing numbers, and hiding those is a false alarm. One is only kept
+    # when a strong, explicit type word names it: "tin 445-882-990" is the
+    # person telling us what it is.
+    if len(digits) < 10 and _strong_clue(words, match.start(), match.end()) is None:
+        return None
+
     if clue == "ORDER" and len(digits) == 10:
         return None
     if clue == "BIRTH" and len(digits) == 17:
         return entity("BIRTH_REG", digits, 0.9)
     if clue == "NID" and len(digits) in (10, 13, 17):
         return entity("NID", digits, 0.9)
-    if clue == "TIN" and len(digits) == 12:
-        return entity("TIN", digits, 0.9)
+    if clue == "TIN" and 9 <= len(digits) <= 12:
+        # A TIN is twelve digits. Accepting nine to twelve because someone who
+        # writes "tin" beside a number has said what it is, and a mistyped one
+        # is exactly when they most need it hidden. Lower score when the
+        # length is wrong.
+        return entity("TIN", digits, 0.9 if len(digits) == 12 else 0.6)
     if clue == "BANK":
         return entity("BANK", digits, 0.85)
     if clue == "CARD" and _passes_luhn(digits):
         return entity("CARD", digits, 0.9)
+    if clue == "CARD" and len(digits) in (15, 16):
+        # Says "card", right length, fails the checksum. Luhn is there to stop
+        # us calling any sixteen digits a card; it is not there to overrule
+        # the word "card" sitting next to them. A mistyped card number is
+        # still a card number. It was being hidden as an unclear NUMBER,
+        # which was safe but told the audit log the wrong thing.
+        return entity("CARD", digits, 0.6)
     if clue == "PHONE" and (phone := _mobile_value(digits)):
         return entity("PHONE", phone, 0.85)
 
@@ -263,6 +287,19 @@ def _clues_near(words: "Words", start: int, end: int) -> set[str]:
         if kind is not None:
             kinds.add(kind)
     return kinds
+
+
+def _strong_clue(words: "Words", start: int, end: int) -> str | None:
+    """The nearest explicit type word, ignoring the weak ones.
+
+    "number" is weak: it sits beside routing numbers and order numbers as
+    readily as beside a phone. Short runs need more than that.
+    """
+    for word in words.around(start, end):
+        kind = STRONG_WORDS.get(word.group().lower())
+        if kind is not None:
+            return kind
+    return None
 
 
 def _clue(words: "Words", start: int, end: int) -> str | None:

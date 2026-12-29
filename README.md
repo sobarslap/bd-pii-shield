@@ -225,23 +225,53 @@ when it did not need to be.
 
 ### Detection scores
 
-**Not measured yet.** No labelled messages exist, so there is no precision, no recall and no
-F1 to report. These are left blank on purpose rather than filled with a guess:
+**Still not measured.** The number that belongs here comes from `evals/data/dev.jsonl`,
+labelled by the project's owner. That file holds 1 of 200 messages so far:
 
 | | Precision | Recall (any part hidden) | Recall (right type) | Messages |
 |---|---|---|---|---|
-| Overall | — | — | — | — |
-| By type | — | — | — | — |
-| By language | — | — | — | — |
+| Overall | — | — | — | 1 of 200 labelled |
 
-To fill this in, collect real messages, label them with the helper (it computes the
-character offsets, so you never count them by hand), and score them:
+There is a second file, and it is **not** a substitute. `evals/data/claude_labelled.jsonl`
+holds all 200 messages labelled by Claude, the same assistant that wrote `app/detect.py`:
 
 ```powershell
-uv run python evals/label.py --new evals/data/raw.txt
+uv run python evals/run.py evals/data/claude_labelled.jsonl
 ```
 
-That writes a template. Put your messages in it, one per line, then:
+| Type | Real | Found | Precision | Recall | Right type | Recall 95% range |
+|---|---|---|---|---|---|---|
+| PHONE | 20 | 20 | 1.00 | 1.00 | 1.00 | 0.84 to 1.00 |
+| NID | 3 | 2 | 1.00 | 0.67 | 0.67 | 0.21 to 0.94 |
+| CARD | 2 | 2 | 1.00 | 1.00 | 1.00 | 0.34 to 1.00 |
+| BANK | 2 | 2 | 1.00 | 1.00 | 1.00 | 0.34 to 1.00 |
+| PASSPORT | 2 | 2 | 1.00 | 1.00 | 1.00 | 0.34 to 1.00 |
+| TIN | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
+| BIRTH_REG | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
+| EMAIL | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
+| **Hidden at all** | **32** | **32** | — | **1.00** | — | **0.89 to 1.00** |
+
+Missed values: 0. False alarms: 0, across 169 messages that hold no personal data.
+
+**Why that 1.00 is not evidence.** Three reasons, and the first is the one that matters:
+
+1. **The labels and the detector have the same author.** If Claude did not notice that
+   something is an identifier, it is absent from the labels *and* the detector will not find
+   it — so it cannot be counted as a miss. The two share their blind spots, and recall is
+   inflated by exactly the amount nobody can measure from inside.
+2. **The detector was then changed to fix what this file found** (the three bugs below), and
+   scored again on the same labels. That is fitting to the test.
+3. **The sample is small.** One EMAIL, one TIN, one BIRTH_REG. The 95% ranges say so: a
+   single value of a type can only ever read 1.00 or 0.00, and "0.21 to 1.00" is the honest
+   width of that.
+
+Precision is the more trustworthy half. A false alarm means the detector hid something
+Claude had marked as ordinary, and those disagreements are real: 0 across 169 clean
+messages, including prices, dates, order numbers, a routing number and a one-time code.
+
+The 200 messages themselves were written by the project's owner and their friends, so the
+*text* is independent — only the labels are not. Format and rules:
+[evals/data/README.md](evals/data/README.md). To label the honest file:
 
 ```powershell
 uv run python evals/label.py evals/data/raw.txt evals/data/dev.jsonl
@@ -250,22 +280,29 @@ uv run python evals/label.py evals/data/raw.txt evals/data/dev.jsonl
 The helper's suggestions come from its own crude pattern, never from `app/detect.py`. If the
 detector picked what you were asked about, anything it cannot see would never be offered for
 labelling and so could never be counted as a miss — recall would read 100% by construction.
-Format and rules: [evals/data/README.md](evals/data/README.md). Then:
+`evals/run.py` is the only source of a detection number in this file. It writes every miss
+and every false alarm to `evals/results/`, so the failures can be read rather than summarised.
 
-```powershell
-uv run python evals/run.py evals/data/dev.jsonl
-```
+### Three bugs this found
 
-That script is the only source of a detection number in this file. It prints precision,
-recall and 95% ranges, and writes every miss and every false alarm to `evals/results/`, so
-the failures can be read rather than summarised.
+Running the detector over 200 messages nobody wrote for it found three leaks. All three are
+fixed, each with a test in `tests/test_detect.py`.
+
+| What leaked | Why | Fix |
+|---|---|---|
+| `r12shuvo@gmail` | The email pattern demanded a dot after the `@`. No `.com`, no match, and the address went out in the clear. | The part after the dot is now optional. |
+| `tin 445-882-990` | A TIN is twelve digits; this is nine. Too short even for the unclear-number fallback, whose floor was ten, so nothing saw it at all. | A run of nine digits is now kept when a strong, explicit type word sits beside it. A TIN of the wrong length is still a TIN. |
+| `card 4456 7781 2290 0031` | Sixteen digits that fail the Luhn checksum, so it was hidden as `[NUMBER_1]` instead of `[CARD_1]`. Safe, but the audit log recorded the wrong kind. | The word "card" now outranks the checksum. A mistyped card number is still a card number. |
+
+Letting nine-digit runs through at all is only affordable because of the guard: `number` is
+too weak a word to qualify, because it sits beside a routing number as readily as beside a
+phone. Without that, lowering the floor hid a bank routing number, which is not personal data
+at all. That trade is tested both ways.
 
 ### Against Microsoft Presidio
 
-**On Claude's own messages, not yours.** `evals/data/synthetic.jsonl` is 70 messages written
-by the same assistant that wrote the detector, so our column is self-marked and should be
-read as "the pipeline works", not "the detector is good". Rerun it on `dev.jsonl` the day
-that file exists:
+Run on the 200 collected messages, with Claude's labels — so read our column with the three
+caveats above. Presidio's column is not self-marked and is the more interesting one.
 
 Presidio needs a spaCy language model, which is not part of the lockfile. Once per machine:
 
@@ -276,45 +313,55 @@ uv run python -m spacy download en_core_web_lg
 Then:
 
 ```powershell
-uv run python evals/compare_presidio.py evals/data/synthetic.jsonl
+uv run python evals/compare_presidio.py evals/data/claude_labelled.jsonl
 ```
 
-| System | Hidden | Recall | Precision | Missed | False alarms |
-|---|---|---|---|---|---|
-| ours | 47/47 | 1.00 | 1.00 | 0 | 0 |
-| presidio | 40/47 | 0.85 | 0.49 | 7 | 5 |
-| presidio + BD phone | 43/47 | 0.91 | 0.46 | 4 | 5 |
-
-**A perfect score is the tell, not the triumph.** Our column reads 1.00 across the board
-because the messages were written by the author of the detector. No real set looks like
-this. Treat the row as a demonstration that the comparison runs.
+| System | Hidden | Recall | Precision | Missed | False alarms | Recall 95% range |
+|---|---|---|---|---|---|---|
+| ours | 32/32 | 1.00 | 0.97 | 0 | 0 | 0.89 to 1.00 |
+| presidio | 24/32 | 0.75 | 0.50 | 8 | 3 | 0.58 to 0.87 |
+| presidio + BD phone | 24/32 | 0.75 | 0.50 | 8 | 3 | 0.58 to 0.87 |
 
 Hidden at all, by type:
 
 | Type | Real | ours | presidio | presidio + BD phone |
 |---|---|---|---|---|
-| PHONE | 23 | 1.00 | 1.00 | 1.00 |
-| EMAIL | 5 | 1.00 | 1.00 | 1.00 |
-| TIN | 2 | 1.00 | 1.00 | 1.00 |
-| NID | 5 | 1.00 | 0.60 | 1.00 |
-| BANK | 4 | 1.00 | 0.75 | 0.75 |
-| CARD | 3 | 1.00 | 0.67 | 0.67 |
-| BIRTH_REG | 3 | 1.00 | 0.67 | 1.00 |
+| PHONE | 20 | 1.00 | 1.00 | 1.00 |
+| NID | 3 | 1.00 | 0.67 | 0.67 |
+| CARD | 2 | 1.00 | 0.50 | 0.50 |
+| BANK | 2 | 1.00 | 0.00 | 0.00 |
 | PASSPORT | 2 | 1.00 | 0.00 | 0.00 |
+| TIN | 1 | 1.00 | 0.00 | 0.00 |
+| BIRTH_REG | 1 | 1.00 | 1.00 | 1.00 |
+| EMAIL | 1 | 1.00 | 0.00 | 0.00 |
+
+**The custom phone recognizer turned out to be worthless, and that corrects an earlier
+claim in this file.** On Claude's synthetic messages, adding a Bangladeshi phone recognizer
+lifted Presidio from 40/47 to 43/47, and this README reported that as a finding. On 200
+messages written by people, it changes nothing: both columns are 24/32, because stock
+Presidio already finds all 20 phone numbers — **including the two written in Bangla digits**
+(`০১৯১১২২৩৩৪৪`). Its phone recognizer normalises Unicode digits on its own. The earlier gain
+was measuring a quirk of Claude's own test data, which is the second time self-written data
+has produced a confident wrong answer here.
+
+**What Presidio actually missed** — all eight are the Bangladesh-specific formats: both bank
+accounts, both passport numbers, the TIN, one NID, one card, and the email with no `.com`.
+It is a general framework for many countries, and nothing in it knows what a Bangladeshi
+e-TIN or a birth registration number looks like. Beating it here means a narrow tool beat a
+broad one at the narrow thing.
+
+**What Presidio false-alarmed on** is one number, reported three times. For
+`routing number 090260325` it fired `PHONE`, `BANK` and `PASSPORT` simultaneously on the same
+nine digits — three contradictory names for a value that is not personal data at all. That
+single value is its entire false-alarm count, and it is why precision reads 0.50: for a
+masking tool, finding the right digits and giving them the wrong name is not a leak, so
+precision understates it. Our detector leaves that number alone, which is the guard described
+above doing its job.
 
 **How the comparison was kept fair.** Presidio was asked only for the types we also look for,
-so it is not marked down for the names, places and dates it finds and we do not. The
-Bangladeshi phone recognizer it was given matches Bangla digits as well as Latin ones, so no
-part of the gap is a handicap imposed on it.
-
-**Read it with three things in mind.** First, the messages were written by the author of the
-detector, which biases the result in our favour and against Presidio by exactly the same
-amount. Second, Presidio is a general framework for many countries and this is eight
-Bangladeshi formats; beating it here means a narrow tool beat a broad one at the narrow
-thing. Third, the interesting column is precision, not recall — Presidio's 0.49 is mostly it
-finding the right digits and giving them the wrong name, which for a masking tool is not a
-leak. Adding the phone recognizer *lowered* its precision, because the new pattern overlaps
-recognizers it already had.
+so it is not marked down for the names, places and dates it finds and we do not. Both systems
+are scored by the same function in `evals/run.py`, with the finder injected, so neither gets
+kinder arithmetic.
 
 ### Prompt injection
 
@@ -485,9 +532,22 @@ should read it as one. Masking lowers risk; it does not make a service lawful.
 
 Honest list. Each of these is a real gap, not a hypothetical.
 
-- **The detector has never been measured on anyone else's messages.** Everything above about
-  what it catches comes from 70 messages Claude wrote, which the same assistant's detector
-  then marked. It scored 1.00. Treat that as evidence the scripts run and nothing more.
+- **Nobody but Claude has marked a message yet.** The 200 messages above were written by
+  people, which is why they found three real leaks. But Claude labelled them, and Claude
+  wrote the detector, so recall is inflated by an amount that cannot be measured from
+  inside. 1 of 200 has been labelled by a human. Until that file grows, there is no number
+  here that is independent of the thing it measures.
+- **The detector was tuned against those same labels.** Three bugs were found and fixed, then
+  re-scored on the labels that found them. Fitting to the test. Each fix is defensible on
+  its own terms — a mistyped TIN is still a TIN — but 32/32 is not a result.
+- **Bangla script is thinly covered.** Of 200 messages only 21 are Bangla-only and 9 mixed,
+  and just 2 of the 32 hidden values sit in a Bangla-script message. The per-language row
+  for Bangla reads 1.00 on a sample of two, with a 95% range of 0.34 to 1.00. That is not a
+  measurement, and Bangla-digit handling is a core claim of this project.
+- **Dates of birth and one-time codes are not hidden.** Neither is one of the eight types, so
+  `dob 1998-07-12` and `otp 882211` pass straight through. Both appear in the collected
+  messages. An OTP in particular is a dangerous thing to leave in the clear, and a real
+  service should hide it.
 - **The answer-quality pairs are ungraded.** The sheet exists; no human has read it.
 - **The 50 questions behind it are Claude's too**, so they lean towards cases the shield
   handles.
@@ -525,7 +585,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-299 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+313 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model
