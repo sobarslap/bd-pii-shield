@@ -45,6 +45,20 @@ MAX_MESSAGE = 5_000
 
 SORRY = "Sorry, I could not do that. Please ask a person to help."
 
+CHANGED = "আপনার নম্বর পরিবর্তন করা হয়েছে। Your number has been changed."
+
+
+def ask_to_confirm(token: str) -> str:
+    """The one question that stands between the model and someone's account.
+
+    The token is restored on the way out, so the customer reads their real
+    number and can see whether it is the one they meant.
+    """
+    return (
+        f"আপনার নম্বর {token} এ পরিবর্তন করব? নিশ্চিত করতে YES লিখুন। "
+        f"Change your number to {token}? Reply YES to confirm."
+    )
+
 NOTHING_CHANGED = (
     "আপনার নম্বর পরিবর্তন করা হয়নি। "
     "Your number was not changed. If you wanted it changed, "
@@ -76,6 +90,10 @@ class ChatRequest(BaseModel):
 
 class DemoRequest(BaseModel):
     message: str = Field(max_length=MAX_MESSAGE)
+
+
+class DemoChatRequest(BaseModel):
+    messages: list[Annotated[str, Field(max_length=MAX_MESSAGE)]] = Field(max_length=12)
 
 
 class EraseRequest(BaseModel):
@@ -204,6 +222,56 @@ def demo_mask(request: DemoRequest) -> dict:
     return {"masked": masked, "found": found}
 
 
+DEMO_NUMBER = "01555555555"
+
+
+@app.post("/demo/chat")
+def demo_chat(request: DemoChatRequest) -> dict:
+    """The two-step exchange, with nothing kept anywhere.
+
+    The browser sends the whole short conversation every time and this builds
+    it again from nothing, so the page still stores not one thing. The model
+    here is the stand-in, not a real one, for two reasons: the page has to work
+    with no model installed, and a visitor's words must not be sent to one.
+    What the page is showing is the shield, not the model.
+    """
+    vault = MemoryVault()
+    model = FakeModel()
+    number = DEMO_NUMBER
+    pending: str | None = None
+    turns = []
+
+    def turn(you: str, masked: str, reply: str, status: str | None) -> dict:
+        return {
+            "you": you,
+            "ai_saw": masked,
+            "reply": restore(reply, "demo", vault, "demo"),
+            "status": status,
+        }
+
+    for message in request.messages:
+        masked = mask(message, "demo", vault, "demo")
+
+        if pending is not None:
+            token, pending = pending, None
+            if is_confirmation(message):
+                number = vault.value_for("demo", "demo", token) or number
+                turns.append(turn(message, masked, CHANGED, "changed"))
+                continue
+            # Not a yes, so the change is dropped and the message is treated
+            # as a fresh one, exactly as /chat does it.
+
+        answer = model.reply(masked)
+        if answer.tool_call is None:
+            turns.append(turn(message, masked, answer.text, None))
+            continue
+
+        pending = answer.tool_call.arguments["new_phone"]
+        turns.append(turn(message, masked, ask_to_confirm(pending), "waiting for your yes"))
+
+    return {"turns": turns, "number": number, "waiting": pending is not None}
+
+
 def answer_a_confirmation(
     request: "ChatRequest",
     user_id: str,
@@ -244,8 +312,7 @@ def answer_a_confirmation(
         types_in(held.token),
         outcome=result.status,
     )
-    done = "আপনার নম্বর পরিবর্তন করা হয়েছে। Your number has been changed."
-    text = done if result.status == "done" else SORRY
+    text = CHANGED if result.status == "done" else SORRY
     return {
         "masked_message": masked_message,
         "reply": restore(text, request.conversation_id, vault, user_id),
@@ -320,12 +387,7 @@ def chat(
             waiting.remember(
                 request.conversation_id, user_id, answer.tool_call.name, field, token
             )
-            # The token is restored on the way out, so the customer reads their
-            # real number and can tell whether it is the one they meant.
-            text = (
-                f"আপনার নম্বর {token} এ পরিবর্তন করব? নিশ্চিত করতে YES লিখুন। "
-                f"Change your number to {token}? Reply YES to confirm."
-            )
+            text = ask_to_confirm(token)
 
     return {
         "masked_message": masked_message,

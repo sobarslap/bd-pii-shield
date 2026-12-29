@@ -66,3 +66,58 @@ def test_each_request_starts_the_numbering_again(client):
     body = show(client, "amar number 01812345678")
 
     assert body["masked"] == "amar number [PHONE_1]"
+
+
+def test_the_demo_shows_the_two_steps(client):
+    """The page must show what the whole project is for: the AI asks, the
+    customer agrees, and the AI never sees the number either time."""
+    body = client.post(
+        "/demo/chat",
+        json={"messages": [f"Amar notun number {PHONE}, update kore den.", "yes"]},
+    ).json()
+    asked, agreed = body["turns"]
+
+    assert asked["ai_saw"] == "Amar notun number [PHONE_1], update kore den."
+    assert PHONE not in asked["ai_saw"]
+    assert asked["status"] == "waiting for your yes"
+    assert PHONE in asked["reply"], "the customer must see what they are agreeing to"
+
+    assert agreed["status"] == "changed"
+    assert body["number"] == PHONE
+
+
+def test_the_demo_number_does_not_change_without_a_yes(client):
+    body = client.post(
+        "/demo/chat",
+        json={"messages": [f"Amar notun number {PHONE}, update kore den."]},
+    ).json()
+
+    assert body["number"] != PHONE
+    assert body["waiting"] is True
+
+
+def test_the_demo_drops_the_change_if_the_answer_is_not_a_yes(client):
+    body = client.post(
+        "/demo/chat",
+        json={"messages": [f"Amar notun number {PHONE}, update kore den.", "no thanks"]},
+    ).json()
+
+    assert body["number"] != PHONE
+    assert body["waiting"] is False
+
+
+def test_the_demo_refuses_a_very_long_conversation(client):
+    answer = client.post("/demo/chat", json={"messages": ["hi"] * 50})
+
+    assert answer.status_code == 422
+    assert "hi" not in answer.text
+
+
+def test_the_demo_chat_writes_nothing_to_disk(client, tmp_path):
+    """The page promises it stores nothing. That has to stay true now that it
+    holds a conversation."""
+    before = sorted(p.name for p in tmp_path.iterdir())
+
+    client.post("/demo/chat", json={"messages": [f"amar number {PHONE}", "yes"]})
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == before

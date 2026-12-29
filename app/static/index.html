@@ -30,6 +30,18 @@
   .unsure { opacity: 0.75; font-style: italic; }
   footer { margin-top: 2rem; font-size: 0.9rem; opacity: 0.8; }
   button { font: inherit; padding: 0.4rem 0.8rem; border-radius: 0.4rem; cursor: pointer; }
+  .turn { border: 1px solid currentColor; border-radius: 0.5rem; padding: 0.6rem 0.8rem;
+          margin-bottom: 0.6rem; }
+  .turn div { margin: 0.15rem 0; overflow-wrap: anywhere; }
+  .who { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;
+         opacity: 0.7; margin-right: 0.4rem; }
+  .saw { opacity: 0.8; font-family: ui-monospace, Consolas, monospace; font-size: 0.9rem; }
+  .badge { display: inline-block; font-size: 0.75rem; border: 1px solid currentColor;
+           border-radius: 0.3rem; padding: 0 0.35rem; opacity: 0.85; }
+  .say { display: flex; gap: 0.5rem; margin: 0.75rem 0; }
+  .say input { flex: 1; font: inherit; padding: 0.5rem; border-radius: 0.4rem;
+               border: 1px solid currentColor; background: transparent; color: inherit; }
+  .wallet { border: 1px dashed currentColor; border-radius: 0.5rem; padding: 0.6rem 0.8rem; }
 </style>
 </head>
 <body>
@@ -62,7 +74,34 @@ be sent to the AI model.</p>
 <h2>What was found</h2>
 <ul id="found"></ul>
 
+<hr style="margin: 2rem 0; opacity: 0.3;">
+
+<h2>Changing a number: it takes two steps</h2>
+<p class="lead">The AI can ask for a change. It cannot make one. Only your own
+<strong>yes</strong> does that, and the AI never sees the number either time.
+Ask to change your number, then answer.</p>
+
+<div class="wallet">Number on the account: <strong id="number">01555555555</strong></div>
+
+<form class="say" id="say">
+  <label for="line" class="who">You</label>
+  <input id="line" autocomplete="off" spellcheck="false"
+         placeholder="Amar notun number 01712-345678, update kore den.">
+  <button type="submit">Send</button>
+</form>
+
+<p>
+  <button id="tryit" type="button">Try an example</button>
+  <button id="restart" type="button">Start again</button>
+</p>
+
+<div id="chat" aria-live="polite"></div>
+
 <footer>
+  <p><strong>About this part:</strong> it uses a stand-in model, not a real one, so the
+  page works with no AI installed and your words are sent to no model. The whole
+  conversation is rebuilt from nothing on every message, which is why it stores
+  nothing. The real server can use a local AI model instead.</p>
   <p><strong>What this version does not hide:</strong> names and addresses. They need a
   language model rather than a pattern, so they are still passed through. A number it
   cannot identify is hidden anyway and marked unsure, which is why a harmless code is
@@ -116,6 +155,81 @@ function show(data) {
       row.textContent += ', hidden because we could not be certain';
     }
     found.appendChild(row);
+  }
+}
+
+// The two-step exchange. The browser holds the conversation and sends all of
+// it each time, so the server keeps nothing between messages.
+const said = [];
+const chat = document.querySelector('#chat');
+const line = document.querySelector('#line');
+const number = document.querySelector('#number');
+
+document.querySelector('#say').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const text = line.value.trim();
+  if (!text) return;
+  said.push(text);
+  line.value = '';
+  talk();
+});
+
+document.querySelector('#tryit').addEventListener('click', () => {
+  line.value = said.length ? 'yes' : 'Amar notun number 01712-345678, update kore den.';
+  line.focus();
+});
+
+document.querySelector('#restart').addEventListener('click', () => {
+  said.length = 0;
+  chat.textContent = '';
+  number.textContent = '01555555555';
+  line.value = '';
+});
+
+async function talk() {
+  try {
+    const response = await fetch('/demo/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: said }),
+    });
+    if (!response.ok) throw new Error(response.status);
+    const data = await response.json();
+    draw(data.turns);
+    number.textContent = data.number;
+  } catch {
+    said.pop();
+    chat.textContent = 'The server is not answering. Is it still running?';
+  }
+}
+
+function row(parent, who, text, className) {
+  const holder = document.createElement('div');
+  const label = document.createElement('span');
+  label.className = 'who';
+  label.textContent = who;
+  const body = document.createElement('span');
+  if (className) body.className = className;
+  body.textContent = text;          // never innerHTML
+  holder.append(label, body);
+  parent.appendChild(holder);
+}
+
+function draw(turns) {
+  chat.textContent = '';
+  for (const turn of turns) {
+    const box = document.createElement('div');
+    box.className = 'turn';
+    row(box, 'You', turn.you);
+    row(box, 'AI saw', turn.ai_saw, 'saw');
+    row(box, 'Reply', turn.reply);
+    if (turn.status) {
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = turn.status;
+      box.appendChild(badge);
+    }
+    chat.appendChild(box);
   }
 }
 </script>
