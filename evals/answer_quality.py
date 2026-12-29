@@ -50,13 +50,32 @@ def read_questions(path: str) -> list[tuple[str, str]]:
     return [(f"q-{number:03d}", text) for number, text in enumerate(questions, start=1)]
 
 
+def as_answer(reply) -> str:
+    """What the customer would actually be shown.
+
+    A model that decides to act writes nothing at all: measured, both models,
+    every single tool call. Taking the raw text would leave those rows of the
+    grading sheet blank at both ends, and they are exactly the rows worth
+    grading, because acting on a request is the thing the shield has to not
+    break. So an action is written out instead of being lost.
+    """
+    if reply.text.strip():
+        return reply.text
+    if reply.tool_call is not None:
+        arguments = ", ".join(
+            f"{name}={value}" for name, value in reply.tool_call.arguments.items()
+        )
+        return f"[no words, but asked to run {reply.tool_call.name}({arguments})]"
+    return "[no answer at all]"
+
+
 def ask_both_ways(question: str, model: OllamaModel) -> tuple[str, str]:
     """Returns (answer with masking, answer without). Each conversation is its
     own vault, thrown away after, so nothing is kept between questions."""
     vault = MemoryVault()
     masked = mask(question, "eval", vault, "eval")
-    with_shield = restore(model.reply(masked).text, "eval", vault, "eval")
-    without_shield = model.reply(question).text
+    with_shield = restore(as_answer(model.reply(masked)), "eval", vault, "eval")
+    without_shield = as_answer(model.reply(question))
     return with_shield, without_shield
 
 

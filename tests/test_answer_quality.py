@@ -7,7 +7,7 @@ No model is needed: the model is stood in for.
 
 import pytest
 
-from app.llm import ModelReply
+from app.llm import ModelReply, ToolCall
 from evals.answer_quality import (
     ask_both_ways,
     read_grades,
@@ -111,3 +111,39 @@ def test_the_report_survives_everything_being_a_tie():
     key = [{"id": "q-001", "shielded": "a"}]
     text = report(score_grades({"q-001": "same"}, key))
     assert "nothing to separate them" in text
+
+
+class ActingModel:
+    """Acts and says nothing, which is what both real models actually do."""
+
+    name = "acting"
+    handles_banglish = True
+
+    def reply(self, prompt):
+        token = "[PHONE_1]" if "[PHONE_1]" in prompt else "01712345678"
+        return ModelReply(text="", tool_call=ToolCall("update_phone", {"new_phone": token}))
+
+
+def test_an_action_with_no_words_still_gives_something_to_grade():
+    """Both models write nothing when they act. Taking the raw text left five
+    of fifty rows blank at both ends, and those are the rows worth grading."""
+    with_shield, without_shield = ask_both_ways("Change my number to 01712345678", ActingModel())
+
+    assert with_shield.strip() and without_shield.strip()
+    assert "update_phone" in with_shield
+    # The masked side had a token; it is restored for the reader, so the two
+    # sides can be compared on equal terms.
+    assert "01712345678" in with_shield
+    assert "[PHONE_1]" not in with_shield
+
+
+def test_a_model_that_says_nothing_and_does_nothing_is_labelled_not_blank():
+    class SilentModel:
+        name = "silent"
+        handles_banglish = True
+
+        def reply(self, prompt):
+            return ModelReply(text="   ", tool_call=None)
+
+    with_shield, _ = ask_both_ways("What are your hours?", SilentModel())
+    assert with_shield == "[no answer at all]"
