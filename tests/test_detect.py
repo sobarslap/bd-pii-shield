@@ -153,3 +153,14 @@ def test_a_13_digit_nid_starting_880_is_not_read_as_a_phone():
 
 def test_880_next_to_a_phone_word_is_still_a_phone():
     assert only("amar bkash 8801712345678").value == "01712345678"
+
+
+def test_a_passport_is_found_even_when_the_word_nid_is_closer():
+    """Found by evals/data/synthetic.jsonl: the passport number leaked.
+
+    "Passport ta EB7654321, NID nai" put NID one word after the number and
+    passport two words before, so the nearest naming word won and the value
+    was never hidden. A leak, not a mislabelling.
+    """
+    found = detect("Passport ta EB7654321, NID nai amar kache ekhon.")
+    assert [entity.type for entity in found if entity.value == "EB7654321"] == ["PASSPORT"]

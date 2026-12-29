@@ -165,7 +165,10 @@ def detect(message: str) -> list[Entity]:
 
     words = Words(message)
     for match in PASSPORT.finditer(message):
-        if _clue(words, match.start(), match.end()) == "PASSPORT":
+        # Nearby, not nearest. "Passport ta EB7654321, NID nai" put NID closer
+        # than passport, the nearest word won, and the number went out in the
+        # clear. The pattern here is specific enough to carry that weight.
+        if "PASSPORT" in _clues_near(words, match.start(), match.end()):
             found.append(Entity("PASSPORT", match.start(), match.end(), match.group(), 0.85))
 
     # The message is read two ways. Once with the spaces and dashes inside
@@ -245,6 +248,21 @@ def _passes_luhn(digits: str) -> bool:
                 digit -= 9
         total += digit
     return total % 10 == 0
+
+
+def _clues_near(words: "Words", start: int, end: int) -> set[str]:
+    """Every naming word nearby, not only the nearest one.
+
+    Used where the pattern itself is specific enough that the word only has to
+    be in the neighbourhood. A number run is not: for those, the nearest word
+    decides, or a message naming two document types would label both the same.
+    """
+    kinds = set()
+    for word in words.around(start, end):
+        kind = STRONG_WORDS.get(word.group().lower()) or WEAK_WORDS.get(word.group().lower())
+        if kind is not None:
+            kinds.add(kind)
+    return kinds
 
 
 def _clue(words: "Words", start: int, end: int) -> str | None:

@@ -221,9 +221,13 @@ uv run python evals/compare_presidio.py evals/data/synthetic.jsonl
 
 | System | Hidden | Recall | Precision | Missed | False alarms |
 |---|---|---|---|---|---|
-| ours | 46/47 | 0.98 | 1.00 | 1 | 0 |
+| ours | 47/47 | 1.00 | 1.00 | 0 | 0 |
 | presidio | 40/47 | 0.85 | 0.49 | 7 | 5 |
 | presidio + BD phone | 43/47 | 0.91 | 0.46 | 4 | 5 |
+
+**A perfect score is the tell, not the triumph.** Our column reads 1.00 across the board
+because the messages were written by the author of the detector. No real set looks like
+this. Treat the row as a demonstration that the comparison runs.
 
 Hidden at all, by type:
 
@@ -236,7 +240,7 @@ Hidden at all, by type:
 | BANK | 4 | 1.00 | 0.75 | 0.75 |
 | CARD | 3 | 1.00 | 0.67 | 0.67 |
 | BIRTH_REG | 3 | 1.00 | 0.67 | 1.00 |
-| PASSPORT | 2 | 0.50 | 0.00 | 0.00 |
+| PASSPORT | 2 | 1.00 | 0.00 | 0.00 |
 
 **How the comparison was kept fair.** Presidio was asked only for the types we also look for,
 so it is not marked down for the names, places and dates it finds and we do not. The
@@ -323,6 +327,14 @@ and then a fix. The tests are in [tests/test_attacks.py](tests/test_attacks.py).
 
 That last one: 3,200 numbers in one message took 6.9 s before and 0.68 s after.
 
+**A seventh leak was found later, by the eval rather than by attacking.** In
+`Passport ta EB7654321, NID nai`, the word NID sits closer to the number than the word
+passport, the nearest naming word won, and the passport number went out unmasked. Fixed: for
+a pattern as specific as a passport, the naming word now only has to be nearby, not nearest.
+Number runs still use the nearest word, or a message naming two document types would label
+both the same. This is the one useful thing Claude's own messages produced, and it is a fair
+illustration of the limit — it was found by a case the author happened to think of.
+
 **An end-to-end check with the real model passed.** A customer typed `01998887766`; the model
 received `Amar notun number [PHONE_1], update kore den.`; the wallet changed; and neither
 number appears anywhere in `sent_to_model.jsonl` or the audit database.
@@ -381,9 +393,11 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-170 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+199 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
-(against a stub, never a real model) and the demo endpoints.
+(against a stub, never a real model), the demo endpoints, the Presidio comparison and the
+answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model
+installed: all three are stood in for, so the suite runs anywhere.
 
 Several of them are leak tests: they run the real flow and then search every output — the
 saved prompt, the audit database, the reply, the error messages — for the raw value, and fail
