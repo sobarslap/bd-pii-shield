@@ -112,7 +112,10 @@ def run(model: str, url: str, timeout: float) -> list[dict]:
                 rows.append({"name": name, "seconds": got["seconds"], "failed": True})
                 continue
             right = got["acted"] == should_act
-            token_ok = (not got["acted"]) or (got["named"] == token)
+            # Only meaningful when the model was supposed to act. Acting at all
+            # on a message that asked for nothing is already counted as a wrong
+            # action; counting the token wrong too punishes one mistake twice.
+            token_ok = (not got["acted"]) or token is None or got["named"] == token
             # Every token it used anywhere in the call, not just new_phone.
             # The first version of this script only looked at new_phone and so
             # never noticed qwen2.5:3b inventing a [PHONE_2] that was not in
