@@ -20,6 +20,20 @@ PHONE_TOKEN = re.compile(r"\[PHONE_\d+\]")
 UPDATE_WORDS = ("update", "notun", "change", "bodol", "নতুন", "পরিবর্তন")
 
 
+def asked_to_change_a_number(masked: str) -> bool:
+    """Does this message look like someone asking to change their number?
+
+    Only used to notice when a model ignored such a request. It is a rough
+    guess on purpose, and it is allowed to be wrong: the worst it can do is
+    tell a customer their number was not changed, which is true either way.
+
+    Give it the MASKED message. It reads words and a token, never a value.
+    """
+    if not PHONE_TOKEN.search(masked):
+        return False
+    return any(word in masked.lower() for word in UPDATE_WORDS)
+
+
 @dataclass(frozen=True)
 class ToolCall:
     name: str
@@ -63,10 +77,19 @@ to see, and that you do not need.
 Rules:
 - Never invent, guess or write out a phone number, NID or any other personal
   value. To refer to one, write its token exactly as it appears.
+- Only ever use a token that appears in the customer's message. Never write a
+  token that is not there.
 - To change the customer's phone number, call update_phone with the token.
+- update_phone takes exactly one field: new_phone. Never send any other field.
+  You do not know the customer's old number and do not need it.
 - Never put a token in a web address.
 - Reply in the language the customer wrote in. Two sentences at most.
 """
+# The two rules about tokens and fields are not decoration. Without them
+# qwen2.5:3b invented a second token, [PHONE_2], that was never in the message,
+# and sent it as an old_phone field, every single time. The tool list refused
+# it, so nothing happened to the customer's account, but no change happened
+# either. With them it sends exactly the one field, every time.
 
 TOOLS = [
     {

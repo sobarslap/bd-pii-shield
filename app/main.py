@@ -19,7 +19,13 @@ from pydantic import BaseModel, Field
 
 from app.audit import AuditLog, erase
 from app.detect import detect
-from app.llm import FakeModel, Model, ModelUnavailable, OllamaModel
+from app.llm import (
+    FakeModel,
+    Model,
+    ModelUnavailable,
+    OllamaModel,
+    asked_to_change_a_number,
+)
 from app.mask import mask, restore, types_in
 from app.tools import run as run_tool
 from app.vault import MemoryVault, Vault
@@ -188,6 +194,19 @@ def chat(
 
     action = None
     text = answer.text
+    notice = None
+
+    if answer.tool_call is None and asked_to_change_a_number(masked_message):
+        # The smaller models answer a request like this politely and then do
+        # nothing at all, which leaves the customer believing it was done.
+        # Measured: see evals/compare_models.py. Saying plainly that nothing
+        # changed is true whether the model missed the request or the customer
+        # was only asking how.
+        notice = (
+            "আপনার নম্বর পরিবর্তন করা হয়নি। "
+            "Your number was not changed. If you wanted it changed, "
+            "please ask a person to help."
+        )
     if answer.tool_call is not None:
         result = run_tool(
             answer.tool_call, request.conversation_id, request.user_id, vault, wallet
@@ -213,6 +232,7 @@ def chat(
         "masked_message": masked_message,
         "reply": restore(text, request.conversation_id, vault, user_id),
         "action": action,
+        "notice": notice,
     }
 
 

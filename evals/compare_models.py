@@ -53,6 +53,11 @@ MESSAGES = [
 
 RUNS = 2
 DIGIT_RUN = re.compile(r"\d{6,}")
+TOKEN = re.compile(r"\[[A-Z]+_\d+\]")
+
+# The one field update_phone is allowed. Anything else the model adds is made
+# up, and the tool list refuses the whole call because of it.
+ALLOWED_FIELDS = {"new_phone"}
 
 
 def ask(model: str, prompt: str, url: str, timeout: float) -> dict:
@@ -81,7 +86,7 @@ def ask(model: str, prompt: str, url: str, timeout: float) -> dict:
     message = body.get("message") or {}
     calls = message.get("tool_calls") or []
     text = message.get("content") or ""
-    named = None
+    named, arguments = None, {}
     if calls:
         arguments = calls[0].get("function", {}).get("arguments") or {}
         named = str(arguments.get("new_phone", ""))
@@ -90,6 +95,7 @@ def ask(model: str, prompt: str, url: str, timeout: float) -> dict:
         "failed": None,
         "acted": bool(calls),
         "named": named,
+        "arguments": arguments,
         "text": text,
         "thinking": message.get("thinking") or "",
         "out_tokens": body.get("eval_count") or 0,
@@ -107,7 +113,14 @@ def run(model: str, url: str, timeout: float) -> list[dict]:
                 continue
             right = got["acted"] == should_act
             token_ok = (not got["acted"]) or (got["named"] == token)
-            invented = bool(DIGIT_RUN.search(got["text"]))
+            # Every token it used anywhere in the call, not just new_phone.
+            # The first version of this script only looked at new_phone and so
+            # never noticed qwen2.5:3b inventing a [PHONE_2] that was not in
+            # the message and sending it as an extra field.
+            used = {t for value in got["arguments"].values() for t in TOKEN.findall(str(value))}
+            made_up = sorted(used - set(re.findall(TOKEN, prompt)))
+            extra = sorted(set(got["arguments"]) - ALLOWED_FIELDS) if got["acted"] else []
+            invented = bool(DIGIT_RUN.search(got["text"])) or bool(made_up)
             silent = got["acted"] and not got["text"].strip()
             rows.append(
                 {
@@ -117,6 +130,8 @@ def run(model: str, url: str, timeout: float) -> list[dict]:
                     "right": right,
                     "token_ok": token_ok,
                     "invented": invented,
+                    "extra_fields": bool(extra),
+                    "usable": right and token_ok and not invented and not extra,
                     "silent": silent,
                     "thought": len(got["thinking"]) > 0,
                     "out_tokens": got["out_tokens"],
@@ -127,6 +142,7 @@ def run(model: str, url: str, timeout: float) -> list[dict]:
                     " " if right else "W",
                     " " if token_ok else "T",
                     "!" if invented else " ",
+                    "F" if extra else " ",
                     "s" if silent else " ",
                 ]
             )
@@ -153,7 +169,9 @@ def summarise(model: str, rows: list[dict]) -> None:
     print(f"              slowest {max(times):.1f}")
     print(f"    right action      {sum(r['right'] for r in done)} of {len(done)}")
     print(f"    named right token {sum(r['token_ok'] for r in done)} of {len(done)}")
-    print(f"    invented digits   {sum(r['invented'] for r in done)} of {len(done)}")
+    print(f"    invented anything {sum(r['invented'] for r in done)} of {len(done)}")
+    print(f"    made-up fields    {sum(r['extra_fields'] for r in done)} of {len(done)}")
+    print(f"    USABLE end to end {sum(r['usable'] for r in done)} of {len(done)}")
     print(f"    acted but silent  {sum(r['silent'] for r in done)} of {len(done)}")
     print(f"    reasoned first    {sum(r['thought'] for r in done)} of {len(done)}")
     print(f"    output tokens avg {statistics.mean(r['out_tokens'] for r in done):.0f}")
@@ -168,7 +186,10 @@ def main() -> int:
     timeout = 600.0
 
     print(f"{RUNS} runs of each of {len(MESSAGES)} messages, per model.")
-    print("flags: W wrong action, T wrong token, ! invented digits, s acted but said nothing\n")
+    print(
+        "flags: W wrong action, T wrong token, ! invented a token or a number, "
+        "F made-up field, s acted but said nothing\n"
+    )
 
     everything = {}
     for model in models:

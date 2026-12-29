@@ -127,3 +127,65 @@ def test_an_action_with_no_words_still_gets_an_answer(client):
     assert body["action"]["status"] == "done"
     assert body["reply"].strip() != ""
     assert get_wallet().phone_of("u1") == PHONE
+
+
+class DoesNothingModel:
+    """Answers politely and takes no action.
+
+    This is exactly what qwen2.5:3b did with a Banglish request to change a
+    number, four times out of four. See evals/compare_models.py.
+    """
+
+    name = "does-nothing"
+
+    def reply(self, prompt: str) -> ModelReply:
+        return ModelReply(text="Thik ache, ami dekhchi.", tool_call=None)
+
+
+def using(model_class):
+    app.dependency_overrides[get_model] = model_class
+
+
+def test_a_change_that_silently_did_not_happen_is_owned_up_to(client):
+    """The worst outcome is a customer believing their number changed."""
+    using(DoesNothingModel)
+    try:
+        body = send(client, f"Amar notun number {PHONE}, update kore den.")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert body["action"] is None
+    assert body["notice"] is not None
+    assert "not changed" in body["notice"]
+
+
+def test_no_notice_when_the_change_actually_happened(client):
+    get_wallet().create("u1", "01555555555")
+    using(SilentModel)
+    try:
+        body = send(client, f"amar notun number {PHONE}, update koren")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert body["action"]["status"] == "done"
+    assert body["notice"] is None
+
+
+def test_no_notice_for_a_message_that_asked_for_nothing(client):
+    using(DoesNothingModel)
+    try:
+        body = send(client, "Hello, what are your opening hours?")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert body["notice"] is None
+
+
+def test_no_notice_when_a_number_is_mentioned_but_no_change_asked_for(client):
+    using(DoesNothingModel)
+    try:
+        body = send(client, f"amar number {PHONE}, eta ki thik ache?")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert body["notice"] is None
