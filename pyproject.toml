@@ -8,11 +8,11 @@ dependencies = [
     "fastapi",
     "uvicorn",
     "cryptography",
+    "httpx",
 ]
 
 [dependency-groups]
 dev = [
-    "httpx",
     "pytest",
     "ruff",
 ]

@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from app.audit import AuditLog, erase
 from app.detect import detect
-from app.llm import FakeModel
+from app.llm import FakeModel, Model, ModelUnavailable, OllamaModel
 from app.mask import mask, restore, types_in
 from app.tools import run as run_tool
 from app.vault import MemoryVault, Vault
@@ -91,8 +91,18 @@ def get_audit() -> AuditLog:
     return audit_at(str(data_dir() / "audit.db"))
 
 
-def get_model() -> FakeModel:
-    return FakeModel()
+@lru_cache
+def model_named(name: str) -> Model:
+    return FakeModel() if name == "fake" else OllamaModel(name)
+
+
+def get_model() -> Model:
+    """The fake model unless PII_SHIELD_MODEL names a real one.
+
+    Fake is the default on purpose: tests and GitHub Actions must never need a
+    model to be installed, and must never reach a network.
+    """
+    return model_named(os.environ.get("PII_SHIELD_MODEL", "fake"))
 
 
 def save_prompt(conversation_id: str, prompt: str, model: str) -> None:
@@ -132,6 +142,12 @@ async def safe_validation_error(request: Request, error: RequestValidationError)
     )
 
 
+@app.exception_handler(ModelUnavailable)
+async def model_down(request: Request, error: ModelUnavailable) -> JSONResponse:
+    """Says the model is down, and nothing about the message that was being sent."""
+    return JSONResponse(status_code=503, content={"detail": str(error)})
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -159,7 +175,7 @@ def chat(
     vault: Annotated[Vault, Depends(get_vault)],
     wallet: Annotated[Wallet, Depends(get_wallet)],
     log: Annotated[AuditLog, Depends(get_audit)],
-    model: Annotated[FakeModel, Depends(get_model)],
+    model: Annotated[Model, Depends(get_model)],
 ) -> dict:
     user_id = request.user_id or ""
     masked_message = mask(request.message, request.conversation_id, vault, user_id)
@@ -188,6 +204,10 @@ def chat(
             # The model already wrote "your number is updated". It is not, so the
             # customer must not be told that it is.
             text = "Sorry, I could not do that. Please ask a person to help."
+        elif not text.strip():
+            # A model that reasons before answering often spends its whole turn
+            # on the action and writes nothing. An empty reply looks broken.
+            text = "Done."
 
     return {
         "masked_message": masked_message,

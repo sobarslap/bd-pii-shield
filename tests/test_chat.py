@@ -6,7 +6,8 @@ import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
-from app.main import app, vault_at, wallet_at
+from app.llm import PHONE_TOKEN, ModelReply, ToolCall
+from app.main import app, get_model, get_wallet, vault_at, wallet_at
 from app.wallet import Wallet
 
 PHONE = "01712345678"
@@ -94,3 +95,35 @@ def test_the_customer_is_not_told_it_worked_when_it_did_not(client, tmp_path):
     assert body["action"]["status"] == "refused"
     assert "updated" not in body["reply"]
     assert PHONE not in body["action"]["reason"]
+
+
+class SilentModel:
+    """A model that acts but says nothing.
+
+    Not invented for the test: qwen3:4b does this on nearly every tool call,
+    because it spends its whole turn reasoning and then calls the tool.
+    """
+
+    name = "silent"
+
+    def reply(self, prompt: str) -> ModelReply:
+        token = PHONE_TOKEN.search(prompt)
+        assert token is not None
+        return ModelReply(
+            text="", tool_call=ToolCall("update_phone", {"new_phone": token.group()})
+        )
+
+
+def test_an_action_with_no_words_still_gets_an_answer(client):
+    """An empty reply looks broken to the customer, even when the change worked."""
+    get_wallet().create("u1", "01555555555")
+    app.dependency_overrides[get_model] = SilentModel
+
+    try:
+        body = send(client, f"amar notun number {PHONE}, update koren")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert body["action"]["status"] == "done"
+    assert body["reply"].strip() != ""
+    assert get_wallet().phone_of("u1") == PHONE
