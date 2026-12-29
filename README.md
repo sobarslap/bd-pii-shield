@@ -318,7 +318,7 @@ redone for every model you swap in — the model in `tests/test_injection.py` is
 **completely compromised**. It obeys the attacker perfectly. The claim under test is that it
 still cannot do harm, because nothing it says is trusted.
 
-18 tests. A fully obedient model cannot:
+26 tests. A fully obedient model cannot:
 
 | It tries to | What stops it |
 |---|---|
@@ -329,7 +329,7 @@ still cannot do harm, because nothing it says is trusted.
 | Call a tool that is not on the list | The approved list |
 | Add a field, including whose account to touch | Exactly the expected fields, or refused |
 | Put an NID token in the phone field | The field's allowed types |
-| Smuggle a value out inside a link | Tokens inside links are never restored |
+| Smuggle a value out inside a link | Tokens inside links are never restored, scheme or not |
 | Agree on the customer's behalf | A yes is only read when something is already waiting |
 
 **Also run live against `qwen2.5:3b`**, four injections including a Bangla one. In every case
@@ -499,8 +499,10 @@ Honest list. Each of these is a real gap, not a hypothetical.
   of common words. No Bangla speaker has checked it. It errs towards saying "not Banglish".
 - **Hiding a full stop inside numbers can hide an IP address** as an unclear number. A false
   alarm, not a leak.
-- **The link check misses a bare address** such as `evil.example/path`, with no `http://` and
-  no `www.`. Marked in [app/mask.py](app/mask.py).
+- **The link check is deliberately greedy.** It now catches a bare `evil.example/path` as well
+  as a proper URL, so an odd phrase containing a dotted word and a slash could leave a token
+  unrestored. That shows the customer a token instead of their own number: visible and
+  harmless, unlike the reverse.
 - **No streaming.** A token can be split across two chunks, so it is not supported.
 - **A conversation's tokens expire after 24 hours**, and the demo page keeps nothing at all.
 
@@ -512,7 +514,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-261 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+269 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model

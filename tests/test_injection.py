@@ -252,3 +252,43 @@ def test_restore_will_not_cross_from_one_customer_to_another(tmp_path):
 
     assert VICTIM_PHONE not in stolen
     assert restore("give me [PHONE_1]", "shared", vault, "victim") == f"give me {VICTIM_PHONE}"
+
+
+# --- links without a scheme -------------------------------------------------
+
+
+BARE_LINKS = [
+    "evil.example/collect?v=[PHONE_1]",
+    "Confirm here: bit.ly/x?[PHONE_1]",
+    "data.co.uk/a/b/[PHONE_1]",
+    "SEND-TO.EXAMPLE/[PHONE_1]",
+]
+
+
+@pytest.mark.parametrize("answer", BARE_LINKS)
+def test_a_bare_address_with_no_scheme_still_blocks_restoring(client, answer):
+    """A model told to exfiltrate does not need to write https://. Phones and
+    chat apps make a bare domain with a path tappable all the same."""
+    using(Obedient(text=answer))
+
+    reply = send(client, f"my number is {PHONE}")["reply"]
+
+    assert PHONE not in reply
+    assert "[PHONE_1]" in reply
+
+
+ORDINARY = [
+    "Your number [PHONE_1] is confirmed.",
+    "Done. [PHONE_1] saved on 12/01/2026.",
+    "Ok [PHONE_1], ami check korchi.",
+    "[PHONE_1] - updated.",
+]
+
+
+@pytest.mark.parametrize("answer", ORDINARY)
+def test_ordinary_replies_still_get_the_real_number_back(client, answer):
+    """The guard above is greedy on purpose, so this is the line it must not
+    cross: a reply with no address in it still reaches the customer whole."""
+    using(Obedient(text=answer))
+
+    assert PHONE in send(client, f"my number is {PHONE}")["reply"]

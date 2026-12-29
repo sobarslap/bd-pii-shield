@@ -11,10 +11,23 @@ from app.vault import Vault
 
 TOKEN = re.compile(r"\[([A-Z]+(?:_[A-Z]+)*)_\d+\]")
 
-# shortcut: catches a web address with a scheme or a leading www. A bare
-# "evil.example/path" is not caught. Upgrade if the model is ever allowed to
-# write addresses the customer can click.
-LINK = re.compile(r"(?:[a-z][a-z0-9+.-]*://|www\.)\S+", re.IGNORECASE)
+# Anything that could be a web address. Three shapes: a scheme, a leading
+# www., or a bare "evil.example/path" with neither.
+#
+# The last one matters. A model told to exfiltrate does not need to write
+# https:// — mail clients, chat apps and phone keyboards all turn a bare
+# domain with a path into something tappable, and restoring a token inside
+# one hands the real value to whoever owns that address.
+#
+# Deliberately greedy. Matching an ordinary phrase by mistake costs the
+# customer a token where they wanted their own number, which is visible and
+# harmless. Missing a real address costs them the number itself. Those are
+# not the same size of mistake, so this errs towards not restoring.
+LINK = re.compile(
+    r"(?:[a-z][a-z0-9+.-]*://|www\.)\S+"
+    r"|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.[a-z]{2,}/\S*",
+    re.IGNORECASE,
+)
 
 
 def mask(message: str, conversation_id: str, vault: Vault, user_id: str) -> str:
