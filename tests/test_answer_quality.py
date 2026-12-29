@@ -147,3 +147,41 @@ def test_a_model_that_says_nothing_and_does_nothing_is_labelled_not_blank():
 
     with_shield, _ = ask_both_ways("What are your hours?", SilentModel())
     assert with_shield == "[no answer at all]"
+
+
+def test_a_token_the_model_invented_cannot_give_away_which_side_is_masked():
+    """Found in the first real run: 13 of 50 pairs showed a bare token.
+
+    The model writes [PHONE_1] even when it was shown the real number, because
+    the system prompt teaches the shape. restore() leaves it, having nothing to
+    swap in. A grader reads that as "this is the masked side" and is often
+    wrong. Both answers get the same treatment, so neither is identifiable.
+    """
+
+    class InventingModel:
+        name = "inventing"
+        handles_banglish = True
+
+        def reply(self, prompt):
+            return ModelReply(text="Please confirm [PHONE_2] and [AMOUNT_1].", tool_call=None)
+
+    with_shield, without_shield = ask_both_ways("My card 4539578763621486 failed", InventingModel())
+    for answer in (with_shield, without_shield):
+        assert "[PHONE_2]" not in answer
+        assert "[AMOUNT_1]" not in answer
+        assert answer.count("[a placeholder the model made up]") == 2
+
+
+def test_a_real_value_restored_into_the_answer_is_left_alone():
+    """The guard must not eat the thing the shield exists to put back."""
+
+    class EchoingModel:
+        name = "echoing"
+        handles_banglish = True
+
+        def reply(self, prompt):
+            return ModelReply(text=f"Your number {prompt.split()[-1]} is noted.", tool_call=None)
+
+    with_shield, _ = ask_both_ways("Update me to 01712345678", EchoingModel())
+    assert "01712345678" in with_shield
+    assert "placeholder" not in with_shield

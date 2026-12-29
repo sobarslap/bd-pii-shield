@@ -27,6 +27,7 @@ The grades file is one line per question:
 
 import json
 import random
+import re
 import sys
 from pathlib import Path
 
@@ -48,6 +49,23 @@ def read_questions(path: str) -> list[tuple[str, str]]:
     if not questions:
         raise SystemExit(f"{path}: no questions found")
     return [(f"q-{number:03d}", text) for number, text in enumerate(questions, start=1)]
+
+
+# A token still standing after restore() was never a real one: the vault had
+# nothing to swap in. The model writes them anyway, on both sides, because the
+# system prompt teaches the shape. Left alone they wreck the blinding, since a
+# grader reads a bare [PHONE_1] as "this is the masked one" - often wrongly.
+MADE_UP = re.compile(r"\[[A-Z]+(?:_[A-Z]+)*_\d+\]")
+INVENTED = "[a placeholder the model made up]"
+
+
+def hide_made_up_tokens(answer: str) -> str:
+    """Applied to both answers equally, so it cannot give either one away.
+
+    It keeps the fault visible - the model inventing a placeholder is worth
+    marking down - while removing the thing that identifies which side is which.
+    """
+    return MADE_UP.sub(INVENTED, answer)
 
 
 def as_answer(reply) -> str:
@@ -76,7 +94,7 @@ def ask_both_ways(question: str, model: OllamaModel) -> tuple[str, str]:
     masked = mask(question, "eval", vault, "eval")
     with_shield = restore(as_answer(model.reply(masked)), "eval", vault, "eval")
     without_shield = as_answer(model.reply(question))
-    return with_shield, without_shield
+    return hide_made_up_tokens(with_shield), hide_made_up_tokens(without_shield)
 
 
 def ask(questions_path: str, model_name: str) -> None:

@@ -276,10 +276,25 @@ Grading is a human job and nobody has done it, so **no result is claimed here.**
 `score`. Do not open `answer_key.jsonl` first — it is the only thing keeping the grading
 honest.
 
-One thing already visible without grading: where the two sides differ, it is usually the
-model being inconsistent rather than masking costing anything. Asked the cash-out charge on
-1000 taka, one side said 5 taka and the other 50. Both were invented. Masking changed
-nothing about that.
+Two things are already visible without grading.
+
+**Most differences are the model, not the shield.** Asked the cash-out charge on 1000 taka —
+a question with no personal data, so both sides got identical input — one answer said 5 taka
+and the other 50. Both invented. Anyone grading this sheet is measuring model noise as much
+as masking.
+
+**The system prompt teaches the model to write tokens, and it writes them even when it was
+shown the real value.** The first run leaked a bare `[PHONE_1]` or similar into 13 of the 50
+pairs, and not from a failure to restore: the model invented tokens that never existed. It
+answered a question about a card with `[PHONE_1]`, and a question containing no personal
+data at all with `[AMOUNT_1]`, a type this system does not have. Those tokens survived
+because the vault had nothing to swap in.
+
+That wrecked the blinding, and in a direction that would mislead: a grader reads a bare
+token as "this must be the masked one", when it usually was not. Any token still standing
+after restore is now replaced, on both answers equally, with
+`[a placeholder the model made up]` — the fault stays visible and worth marking down, but it
+no longer says which side is which. 13 of 50 pairs carry that marker.
 
 ### Two local models, measured
 
@@ -408,7 +423,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-199 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+203 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model
