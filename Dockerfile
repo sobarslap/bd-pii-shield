@@ -1,8 +1,12 @@
 # Build:  docker build -t bd-pii-shield .
-# Run:    docker run --rm -p 8000:8000 -e PII_SHIELD_KEY=... bd-pii-shield
+# Run:    docker run --rm -p 8000:8000 \
+#           -e PII_SHIELD_KEY=... -e PII_SHIELD_API_KEY=... bd-pii-shield
 #
-# The key is never baked into the image. It is passed in when the container
-# starts, so the image itself holds no secret and can be shared.
+# Two keys: one encrypts the vault, one says which application may call the
+# service. Neither is baked into the image. They are passed in when the
+# container starts, so the image itself holds no secret and can be shared.
+# The demo page and /health work without either; /session, /chat and /erase
+# do not.
 
 FROM python:3.12-slim
 
