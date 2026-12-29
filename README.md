@@ -82,9 +82,9 @@ A fresh container has an **empty wallet**, so `/chat` can mask and ask but has n
 act for, and the action is refused. The demo page at `/` works fully, because it keeps
 everything in memory for the length of one request.
 
-> **Never built yet.** This Dockerfile was written without a Docker daemon available. GitHub
-> Actions builds it, starts it and checks it on every push, so the first push will say
-> whether it works — see [Known limits](#known-limits).
+Built and checked by GitHub Actions on every push: it builds the image, starts it, waits for
+`/health`, confirms `/demo/mask` really hides a number inside the container, and confirms it
+is running as uid 65534, not root.
 
 ### With a real model
 
@@ -299,14 +299,11 @@ Honest list. Each of these is a real gap, not a hypothetical.
 
 - **The detector has never been measured.** Everything above about what it catches is a
   description of the code, not evidence about the world.
-- **The image has never been built.** Docker is not installed on the machine this was written
-  on. What *was* tested: a clean directory holding only the files the Dockerfile copies, the
-  same `uv sync --locked --no-dev --no-install-project`, the same start command, and then
-  `/health`, `/`, `/demo/mask` and the two-step `/chat` flow, confirming the app writes only
-  into `PII_SHIELD_DATA` and leaves its own folder untouched. What that cannot test: the base
-  image, the pinned `uv` binary, the Linux build, the `nobody` user's permissions, and the
-  health check inside a container. GitHub Actions now covers all of those on every push, so
-  the first push settles it — but until then, this is unproven.
+- **The image has never been built on a developer's machine.** Docker is not installed on the
+  machine this was written on, so it is built only in GitHub Actions. That does cover the
+  base image, the Linux build, the non-root user and the health check — it went green on the
+  first run, masking correctly inside the container as uid 65534 — but nobody has yet run it
+  locally, mounted a volume, or restarted it with existing data in `/data`.
 - **Names and addresses pass straight through.** Deliberate. See above.
 - **No authentication.** `/chat` trusts the `user_id` it is given, and `/erase` will erase any
   customer named. A real service must sign people in. This one is a demonstration.
