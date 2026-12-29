@@ -73,13 +73,19 @@ def test_a_missing_key_stops_the_server_with_a_clear_message(tmp_path, monkeypat
 
 
 def test_the_phone_is_updated_without_the_model_ever_seeing_it(client, tmp_path):
-    """The whole point of the project, end to end."""
+    """The whole point of the project, end to end, in the two steps it takes."""
     wallet = Wallet(tmp_path / "wallet.db")
     wallet.create("u1", "01555555555")
 
-    body = send(client, f"Amar notun number {PHONE}, update kore den.")
+    asked = send(client, f"Amar notun number {PHONE}, update kore den.")
 
-    assert body["action"] == {"status": "done", "tool": "update_phone", "reason": ""}
+    assert asked["action"]["status"] == "allowed"
+    assert wallet.phone_of("u1") == "01555555555", "nothing may change before the customer agrees"
+    assert PHONE in asked["reply"], "the customer must see the number they are agreeing to"
+
+    done = send(client, "yes")
+
+    assert done["action"] == {"status": "done", "tool": "update_phone", "reason": ""}
     assert wallet.phone_of("u1") == PHONE
 
     sent = (tmp_path / "sent_to_model.jsonl").read_text(encoding="utf-8")
@@ -90,10 +96,11 @@ def test_the_phone_is_updated_without_the_model_ever_seeing_it(client, tmp_path)
 def test_the_customer_is_not_told_it_worked_when_it_did_not(client, tmp_path):
     Wallet(tmp_path / "wallet.db")  # the customer does not exist in it
 
-    body = send(client, f"Amar notun number {PHONE}, update kore den.")
+    send(client, f"Amar notun number {PHONE}, update kore den.")
+    body = send(client, "yes")
 
     assert body["action"]["status"] == "refused"
-    assert "updated" not in body["reply"]
+    assert "changed" not in body["reply"]
     assert PHONE not in body["action"]["reason"]
 
 
@@ -125,8 +132,17 @@ def test_an_action_with_no_words_still_gets_an_answer(client):
     finally:
         app.dependency_overrides.clear()
 
-    assert body["action"]["status"] == "done"
+    assert body["action"]["status"] == "allowed"
     assert body["reply"].strip() != ""
+
+    using(SilentModel)
+    try:
+        done = send(client, "yes")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert done["action"]["status"] == "done"
+    assert done["reply"].strip() != ""
     assert get_wallet().phone_of("u1") == PHONE
 
 
@@ -169,7 +185,7 @@ def test_no_notice_when_the_change_actually_happened(client):
     finally:
         app.dependency_overrides.clear()
 
-    assert body["action"]["status"] == "done"
+    assert body["action"]["status"] == "allowed"
     assert body["notice"] is None
 
 
@@ -214,7 +230,7 @@ def test_a_capable_model_never_asks_anyone_to_change_language(client):
     finally:
         app.dependency_overrides.clear()
 
-    assert body["action"]["status"] == "done"
+    assert body["action"]["status"] == "allowed"
     assert body["notice"] is None
 
 

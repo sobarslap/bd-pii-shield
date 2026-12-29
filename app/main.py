@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from app.audit import AuditLog, erase
+from app.confirm import Confirmations, is_confirmation
 from app.detect import detect
 from app.language import looks_banglish
 from app.llm import (
@@ -25,9 +26,11 @@ from app.llm import (
     Model,
     ModelUnavailable,
     OllamaModel,
+    ToolCall,
     asked_to_change_a_number,
 )
 from app.mask import mask, restore, types_in
+from app.tools import check as check_tool
 from app.tools import run as run_tool
 from app.vault import MemoryVault, Vault
 from app.wallet import Wallet
@@ -39,6 +42,8 @@ PAGE = Path(__file__).resolve().parent / "static" / "index.html"
 # Long enough for any real support message. Without a limit, one huge message
 # kept the whole server busy for minutes.
 MAX_MESSAGE = 5_000
+
+SORRY = "Sorry, I could not do that. Please ask a person to help."
 
 NOTHING_CHANGED = (
     "আপনার নম্বর পরিবর্তন করা হয়নি। "
@@ -101,6 +106,15 @@ def wallet_at(path: str) -> Wallet:
 
 def get_wallet() -> Wallet:
     return wallet_at(str(data_dir() / "wallet.db"))
+
+
+@lru_cache
+def waiting_at(path: str) -> Confirmations:
+    return Confirmations(path)
+
+
+def get_waiting() -> Confirmations:
+    return waiting_at(str(data_dir() / "confirmations.db"))
 
 
 @lru_cache
@@ -190,6 +204,56 @@ def demo_mask(request: DemoRequest) -> dict:
     return {"masked": masked, "found": found}
 
 
+def answer_a_confirmation(
+    request: "ChatRequest",
+    user_id: str,
+    masked_message: str,
+    vault: Vault,
+    wallet: Wallet,
+    waiting: Confirmations,
+    log: AuditLog,
+) -> dict | None:
+    """Carries out a change the customer has just agreed to.
+
+    Returns None when there is nothing waiting, or when this message is not a
+    yes, and the request carries on to the model as usual. Anything that is not
+    a clear yes cancels the change: a customer who replies with something else
+    has moved on, and a stale yes must never land later.
+    """
+    held = waiting.waiting_for(request.conversation_id, user_id)
+    if held is None:
+        return None
+    if not is_confirmation(request.message):
+        waiting.forget(request.conversation_id, user_id)
+        return None
+
+    waiting.forget(request.conversation_id, user_id)
+    # Checked again, not trusted from before: the vault entry may have expired
+    # between the question and the answer.
+    result = run_tool(
+        ToolCall(held.tool, {held.field: held.token}),
+        request.conversation_id,
+        request.user_id,
+        vault,
+        wallet,
+    )
+    log.record(
+        user_id,
+        request.conversation_id,
+        "update phone number, confirmed by the customer",
+        types_in(held.token),
+        outcome=result.status,
+    )
+    done = "আপনার নম্বর পরিবর্তন করা হয়েছে। Your number has been changed."
+    text = done if result.status == "done" else SORRY
+    return {
+        "masked_message": masked_message,
+        "reply": restore(text, request.conversation_id, vault, user_id),
+        "action": {"status": result.status, "tool": result.tool, "reason": result.reason},
+        "notice": None,
+    }
+
+
 @app.post("/chat")
 def chat(
     request: ChatRequest,
@@ -197,9 +261,18 @@ def chat(
     wallet: Annotated[Wallet, Depends(get_wallet)],
     log: Annotated[AuditLog, Depends(get_audit)],
     model: Annotated[Model, Depends(get_model)],
+    waiting: Annotated[Confirmations, Depends(get_waiting)],
 ) -> dict:
     user_id = request.user_id or ""
     masked_message = mask(request.message, request.conversation_id, vault, user_id)
+
+    # Is this the customer agreeing to a change we already asked them about?
+    # Settled here, before the model is consulted, so the model cannot agree on
+    # the customer's behalf and cannot talk us out of it either.
+    agreed = answer_a_confirmation(request, user_id, masked_message, vault, wallet, waiting, log)
+    if agreed is not None:
+        return agreed
+
     save_prompt(request.conversation_id, masked_message, model.name)
     log.record(
         user_id, request.conversation_id, "customer support chat", types_in(masked_message)
@@ -227,25 +300,32 @@ def chat(
 
     notice = " ".join(notices) or None
     if answer.tool_call is not None:
-        result = run_tool(
-            answer.tool_call, request.conversation_id, request.user_id, vault, wallet
-        )
+        # Checked, but not carried out. The model may ask; only the customer
+        # may agree. See app/confirm.py for why.
+        result = check_tool(answer.tool_call, request.conversation_id, request.user_id, vault)
         action = {"status": result.status, "tool": result.tool, "reason": result.reason}
         log.record(
             user_id,
             request.conversation_id,
-            "update phone number",
+            "ask to update phone number",
             types_in(" ".join(answer.tool_call.arguments.values())),
             outcome=result.status,
         )
         if result.status == "refused":
             # The model already wrote "your number is updated". It is not, so the
             # customer must not be told that it is.
-            text = "Sorry, I could not do that. Please ask a person to help."
-        elif not text.strip():
-            # A model that reasons before answering often spends its whole turn
-            # on the action and writes nothing. An empty reply looks broken.
-            text = "Done."
+            text = SORRY
+        else:
+            field, token = next(iter(answer.tool_call.arguments.items()))
+            waiting.remember(
+                request.conversation_id, user_id, answer.tool_call.name, field, token
+            )
+            # The token is restored on the way out, so the customer reads their
+            # real number and can tell whether it is the one they meant.
+            text = (
+                f"আপনার নম্বর {token} এ পরিবর্তন করব? নিশ্চিত করতে YES লিখুন। "
+                f"Change your number to {token}? Reply YES to confirm."
+            )
 
     return {
         "masked_message": masked_message,

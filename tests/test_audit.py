@@ -60,13 +60,18 @@ def test_the_log_holds_no_raw_value_after_a_real_chat(client, tmp_path):
 
 
 def test_a_chat_and_an_action_are_both_recorded(client, tmp_path):
+    """Both steps are written down separately: what the model asked for, and
+    what the customer agreed to. Who authorised a change is the question an
+    audit log exists to answer."""
     client.post("/chat", json={"conversation_id": "c1", "user_id": "u1",
                                "message": f"amar notun number {PHONE}, update kore den"})
+    client.post("/chat", json={"conversation_id": "c1", "user_id": "u1", "message": "yes"})
 
     purposes = [event["purpose"] for event in AuditLog(tmp_path / "audit.db").events_for("u1")]
 
     assert "customer support chat" in purposes
-    assert "update phone number" in purposes
+    assert "ask to update phone number" in purposes
+    assert "update phone number, confirmed by the customer" in purposes
 
 
 def test_erase_removes_the_vault_entries_and_the_log(log, vault):
