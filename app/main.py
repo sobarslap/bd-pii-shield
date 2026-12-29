@@ -17,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from app.audit import AuditLog, erase
+from app.audit import AuditLog, erase, preview_erase
 from app.confirm import Confirmations, is_confirmation
 from app.detect import detect
 from app.language import looks_banglish
@@ -98,6 +98,9 @@ class DemoChatRequest(BaseModel):
 
 class EraseRequest(BaseModel):
     user_id: str
+    confirm: bool = False
+    """Erasing cannot be undone. Without this, the reply only says what would
+    go. A mistyped id used to wipe the wrong customer with no warning."""
 
 
 def data_dir() -> Path:
@@ -405,7 +408,14 @@ def erase_customer(
 ) -> dict:
     """Removes everything we hold about one customer and returns a receipt.
 
-    A real service must check that the caller is that customer, or staff acting
-    on their written request. This demo signs nobody in, so it cannot.
+    Two steps on purpose. The first call tells you what would go; only a call
+    carrying confirm actually removes anything. Changing a phone number needs
+    the customer's yes, and erasing them is the larger of the two.
+
+    A real service must also check that the caller is that customer, or staff
+    acting on their written request. This demo signs nobody in, so it cannot.
     """
-    return erase(request.user_id, vault, log)
+    if not request.confirm:
+        return preview_erase(request.user_id, vault, log)
+    receipt = erase(request.user_id, vault, log)
+    return {"confirmed": True, **receipt}

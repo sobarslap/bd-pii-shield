@@ -224,6 +224,14 @@ by the same assistant that wrote the detector, so our column is self-marked and 
 read as "the pipeline works", not "the detector is good". Rerun it on `dev.jsonl` the day
 that file exists:
 
+Presidio needs a spaCy language model, which is not part of the lockfile. Once per machine:
+
+```powershell
+uv run python -m spacy download en_core_web_lg
+```
+
+Then:
+
 ```powershell
 uv run python evals/compare_presidio.py evals/data/synthetic.jsonl
 ```
@@ -386,9 +394,10 @@ should read it as one. Masking lowers risk; it does not make a service lawful.
 - Message text is never logged. The audit log records who, why, when and which *kinds* of
   data were involved — never a value — so an auditor, a manager or the customer can read it
   without seeing anyone's number.
-- `POST /erase` removes a customer's vault entries and log events and returns a receipt. The
-  receipt also lists **what cannot be erased**, because a receipt that only says what went is
-  a half-truth. What was already sent cannot be called back. Masking is the real protection,
+- `POST /erase` takes two steps. The first call reports what *would* go and removes nothing;
+  only a call carrying `"confirm": true` erases. Erasing cannot be undone, and a mistyped id
+  used to wipe the wrong customer with no warning. Both replies list **what cannot be
+  erased**, because a receipt that only says what went is a half-truth. What was already sent cannot be called back. Masking is the real protection,
   because it happens before anything is sent.
 - The key lives only in `.env`, which is not committed.
 - The wallet is a mock. No real payment system is touched.
@@ -432,7 +441,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-226 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+232 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model

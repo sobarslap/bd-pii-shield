@@ -85,11 +85,37 @@ class AuditLog:
             for row in rows
         ]
 
+    def count_for(self, user_id: str) -> int:
+        """How many events this customer has, without removing any."""
+        with connect(self.path) as connection:
+            return connection.execute(
+                "SELECT COUNT(*) FROM events WHERE user_id = ?", (user_id,)
+            ).fetchone()[0]
+
     def forget(self, user_id: str) -> int:
         with connect(self.path) as connection:
             return connection.execute(
                 "DELETE FROM events WHERE user_id = ?", (user_id,)
             ).rowcount
+
+
+def preview_erase(user_id: str, vault: Vault, log: AuditLog) -> dict:
+    """What erasing would remove, removing nothing.
+
+    Erasing cannot be undone, and until now one call with a mistyped id would
+    wipe the wrong customer with no warning and no way back. Asking first is
+    the cheapest guard there is.
+    """
+    return {
+        "user_id": user_id,
+        "confirmed": False,
+        "would_erase": {
+            "vault_entries": vault.count_for(user_id),
+            "log_events": log.count_for(user_id),
+        },
+        "cannot_be_erased": CANNOT_BE_ERASED,
+        "to_go_ahead": "send the same request again with \"confirm\": true",
+    }
 
 
 def erase(user_id: str, vault: Vault, log: AuditLog) -> dict:

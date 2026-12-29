@@ -8,7 +8,7 @@ import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
-from app.audit import AuditLog, erase
+from app.audit import AuditLog, erase, preview_erase
 from app.main import app, vault_at, wallet_at
 from app.mask import mask, restore
 from app.vault import Vault
@@ -112,11 +112,53 @@ def test_erasing_an_unknown_customer_is_not_an_error(log, vault):
     assert receipt["erased"] == {"vault_entries": 0, "log_events": 0}
 
 
-def test_the_erase_endpoint_returns_the_receipt(client):
+def test_the_erase_endpoint_asks_before_it_erases(client):
+    """Was one step, now two. Rewritten for the change, and made stricter: it
+    now also proves the first call leaves everything where it was."""
     client.post("/chat", json={"conversation_id": "c1", "user_id": "u1",
                                "message": f"amar number {PHONE}"})
 
-    response = client.post("/erase", json={"user_id": "u1"})
+    asked = client.post("/erase", json={"user_id": "u1"})
+    assert asked.status_code == 200
+    assert asked.json()["confirmed"] is False
+    assert asked.json()["would_erase"]["vault_entries"] == 1
 
-    assert response.status_code == 200
-    assert response.json()["erased"]["vault_entries"] == 1
+    # Nothing has gone yet.
+    assert client.post("/erase", json={"user_id": "u1"}).json()["would_erase"][
+        "vault_entries"
+    ] == 1
+
+    done = client.post("/erase", json={"user_id": "u1", "confirm": True})
+    assert done.status_code == 200
+    assert done.json()["confirmed"] is True
+    assert done.json()["erased"]["vault_entries"] == 1
+
+
+def test_a_preview_removes_nothing(log, vault):
+    vault.token_for("c1", "u1", "PHONE", "01712345678")
+    log.record("u1", "c1", "customer support chat", ["PHONE"])
+
+    answer = preview_erase("u1", vault, log)
+
+    assert answer["confirmed"] is False
+    assert answer["would_erase"] == {"vault_entries": 1, "log_events": 1}
+    # Still all there.
+    assert vault.count_for("u1") == 1
+    assert log.count_for("u1") == 1
+
+
+def test_a_preview_says_how_to_go_ahead(log, vault):
+    assert "confirm" in preview_erase("u1", vault, log)["to_go_ahead"]
+
+
+def test_a_preview_also_says_what_cannot_be_erased(log, vault):
+    """Knowing what survives matters most before you decide, not after."""
+    assert preview_erase("u1", vault, log)["cannot_be_erased"]
+
+
+def test_counting_does_not_remove(log, vault):
+    vault.token_for("c1", "u1", "PHONE", "01712345678")
+    log.record("u1", "c1", "customer support chat", ["PHONE"])
+    for _ in range(3):
+        assert vault.count_for("u1") == 1
+        assert log.count_for("u1") == 1

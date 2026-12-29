@@ -100,6 +100,16 @@ class Vault:
         except InvalidToken:
             return None  # wrong key: we cannot read it, and we must not guess
 
+    def count_for(self, user_id: str) -> int:
+        """How many entries this customer has, without touching them.
+
+        Erasing is final, so it has to be possible to see what would go first.
+        """
+        with connect(self.path) as connection:
+            return connection.execute(
+                "SELECT COUNT(*) FROM vault WHERE user_id = ?", (user_id,)
+            ).fetchone()[0]
+
     def forget(self, user_id: str) -> int:
         """Removes every entry belonging to one customer. Returns how many went."""
         with connect(self.path) as connection:

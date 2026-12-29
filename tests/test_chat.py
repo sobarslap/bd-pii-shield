@@ -243,3 +243,29 @@ def test_an_english_message_is_never_asked_to_change_language(client):
 
     assert "not changed" in body["notice"]
     assert "Bangla or English" not in body["notice"]
+
+
+def test_erase_without_confirm_only_says_what_would_go(client):
+    client.post("/chat", json={"conversation_id": "c1", "user_id": "u1",
+                               "message": "my number is 01712345678"})
+
+    answer = client.post("/erase", json={"user_id": "u1"}).json()
+
+    assert answer["confirmed"] is False
+    assert answer["would_erase"]["vault_entries"] >= 1
+    # Nothing went: asking again still reports the same thing to erase.
+    again = client.post("/erase", json={"user_id": "u1"}).json()
+    assert again["would_erase"] == answer["would_erase"]
+
+
+def test_erase_with_confirm_actually_erases(client):
+    client.post("/chat", json={"conversation_id": "c1", "user_id": "u1",
+                               "message": "my number is 01712345678"})
+
+    receipt = client.post("/erase", json={"user_id": "u1", "confirm": True}).json()
+
+    assert receipt["confirmed"] is True
+    assert receipt["erased"]["vault_entries"] >= 1
+    assert client.post("/erase", json={"user_id": "u1"}).json()["would_erase"] == {
+        "vault_entries": 0, "log_events": 0
+    }
