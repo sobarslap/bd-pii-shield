@@ -225,15 +225,8 @@ when it did not need to be.
 
 ### Detection scores
 
-**Still not measured.** The number that belongs here comes from `evals/data/dev.jsonl`,
-labelled by the project's owner. That file holds 1 of 200 messages so far:
-
-| | Precision | Recall (any part hidden) | Recall (right type) | Messages |
-|---|---|---|---|---|
-| Overall | — | — | — | 1 of 200 labelled |
-
-There is a second file, and it is **not** a substitute. `evals/data/claude_labelled.jsonl`
-holds all 200 messages labelled by Claude, the same assistant that wrote `app/detect.py`:
+Measured on 200 support messages written by the project's owner and their friends, with
+invented numbers. Every figure here comes from `evals/run.py` and can be rerun:
 
 ```powershell
 uv run python evals/run.py evals/data/claude_labelled.jsonl
@@ -251,37 +244,56 @@ uv run python evals/run.py evals/data/claude_labelled.jsonl
 | EMAIL | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
 | **Hidden at all** | **32** | **32** | — | **1.00** | — | **0.89 to 1.00** |
 
-Missed values: 0. False alarms: 0, across 169 messages that hold no personal data.
+0 missed values. 0 false alarms, across 169 messages that hold no personal data. By
+language, hidden at all: banglish 24/24, bangla 2/2, english 3/3, mixed 3/3.
 
-**Why that 1.00 is not evidence.** Three reasons, and the first is the one that matters:
+**The labels are Claude's, and Claude wrote the detector.** That is the one thing to know
+before quoting any of the above. Where the labeller failed to notice something is an
+identifier, it is absent from the labels *and* the detector will not find it, so it is never
+counted as a miss. Recall is inflated by an amount that cannot be measured from inside. The
+three bugs below were also found this way and then re-scored on the same labels, which is
+fitting to the test. The messages themselves are independent — real people wrote them, which
+is exactly why they found bugs the synthetic set never could — but the labels are not.
 
-1. **The labels and the detector have the same author.** If Claude did not notice that
-   something is an identifier, it is absent from the labels *and* the detector will not find
-   it — so it cannot be counted as a miss. The two share their blind spots, and recall is
-   inflated by exactly the amount nobody can measure from inside.
-2. **The detector was then changed to fix what this file found** (the three bugs below), and
-   scored again on the same labels. That is fitting to the test.
-3. **The sample is small.** One EMAIL, one TIN, one BIRTH_REG. The 95% ranges say so: a
-   single value of a type can only ever read 1.00 or 0.00, and "0.21 to 1.00" is the honest
-   width of that.
+**How much that matters is itself measured**, rather than left as a worry:
 
-Precision is the more trustworthy half. A false alarm means the detector hid something
-Claude had marked as ordinary, and those disagreements are real: 0 across 169 clean
-messages, including prices, dates, order numbers, a routing number and a one-time code.
+```powershell
+uv run python evals/check_labels.py evals/data/claude_labelled.jsonl
+```
 
-The 200 messages themselves were written by the project's owner and their friends, so the
-*text* is independent — only the labels are not. Format and rules:
-[evals/data/README.md](evals/data/README.md). To label the honest file:
+| Check | Result |
+|---|---|
+| Messages labelled as holding nothing | 169 |
+| Of those, containing a run of 10+ digits | **0** |
+| Containing a passport shape, or any `@` | **0** |
+| Presidio, an unrelated annotator, finds something in | **1** (the routing number, below) |
+
+The first rows are arithmetic, not opinion. Every one of the eight types lives in a run of
+ten or more digits, a passport shape, or an address with an `@`. None of those appears in
+any message labelled clean — with Bangla numerals normalised first, so a number cannot hide
+by being written in another script. So the labels are not walking past a long-form value:
+**there is none to walk past.** That is a real floor under the recall figure.
+
+What it does not cover: whether the 32 labelled values got the right *type*, and the
+judgement calls. Presidio's one disagreement is `routing number 090260325`, labelled as not
+personal here on the grounds that it identifies a bank branch rather than a person. Twenty
+three runs of four to nine digits also sit in the clean messages — prices, years, order and
+reference codes, a one-time code — and no mechanical shape separates those from a mistyped
+TIN. Those are judged, and the judgement is one person's.
+
+**What is still missing is a second human.** `evals/data/dev.jsonl` is the file for that,
+labelled with the helper below; it holds 1 of 200 so far. The helper's suggestions come from
+its own crude pattern, never from `app/detect.py` — if the detector picked what you were
+asked about, anything it cannot see would never be offered for labelling, and recall would
+read 100% by construction.
 
 ```powershell
 uv run python evals/label.py evals/data/raw.txt evals/data/dev.jsonl
 ```
 
-The helper's suggestions come from its own crude pattern, never from `app/detect.py`. If the
-detector picked what you were asked about, anything it cannot see would never be offered for
-labelling and so could never be counted as a miss — recall would read 100% by construction.
-`evals/run.py` is the only source of a detection number in this file. It writes every miss
-and every false alarm to `evals/results/`, so the failures can be read rather than summarised.
+Format and rules: [evals/data/README.md](evals/data/README.md). `evals/run.py` writes every
+miss and every false alarm to `evals/results/`, so the failures can be read rather than
+summarised.
 
 ### Three bugs this found
 
@@ -532,11 +544,12 @@ should read it as one. Masking lowers risk; it does not make a service lawful.
 
 Honest list. Each of these is a real gap, not a hypothetical.
 
-- **Nobody but Claude has marked a message yet.** The 200 messages above were written by
-  people, which is why they found three real leaks. But Claude labelled them, and Claude
-  wrote the detector, so recall is inflated by an amount that cannot be measured from
-  inside. 1 of 200 has been labelled by a human. Until that file grows, there is no number
-  here that is independent of the thing it measures.
+- **Nobody but Claude has marked a message yet.** The 200 messages were written by people,
+  which is why they found three real leaks. But Claude labelled them, and Claude wrote the
+  detector, so recall is inflated by an amount that cannot be measured from inside.
+  `evals/check_labels.py` puts a floor under this — no message labelled clean contains a
+  long digit run, a passport shape or an `@`, so no long-form value is being walked past —
+  but a floor is not a measurement. 1 of 200 is labelled by a human.
 - **The detector was tuned against those same labels.** Three bugs were found and fixed, then
   re-scored on the labels that found them. Fitting to the test. Each fix is defensible on
   its own terms — a mistyped TIN is still a TIN — but 32/32 is not a result.
@@ -585,7 +598,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-313 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+318 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model

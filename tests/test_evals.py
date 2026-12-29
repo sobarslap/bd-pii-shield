@@ -123,3 +123,49 @@ def test_an_unreadable_file_is_not_silently_treated_as_missing(tmp_path):
 
     with pytest.raises(OSError):
         lines_of(str(folder), "unused")
+
+
+# --- evals/check_labels.py -------------------------------------------------
+
+
+def test_the_scan_reads_bangla_numerals_as_digits():
+    """A long number written in Bangla script must not slip past the scan
+    just because it is not ASCII."""
+    from evals.check_labels import to_ascii_digits
+
+    assert to_ascii_digits("নম্বর ০১৯১১২২৩৩৪৪ এই") == "নম্বর 01911223344 এই"
+
+
+def test_the_scan_finds_a_value_hiding_in_a_message_labelled_empty(capsys):
+    """The point of the check: if the labeller walked past something, say so."""
+    from evals.check_labels import scan
+
+    missed = scan([{"id": "x-1", "text": "amar nid 1992765443321 ta dekhen"}])
+
+    assert missed == 1
+    assert "1992765443321" in capsys.readouterr().out
+
+
+def test_the_scan_is_quiet_when_there_is_nothing_to_find(capsys):
+    from evals.check_labels import scan
+
+    missed = scan([{"id": "x-1", "text": "2000 tk cash out e 37 tk charge keno"}])
+
+    assert missed == 0
+    assert "none to miss" in capsys.readouterr().out
+
+
+def test_the_scan_counts_a_bangla_digit_number_it_would_otherwise_miss(capsys):
+    from evals.check_labels import scan
+
+    assert scan([{"id": "x-1", "text": "টাকা পাঠিয়েছি ০১৯১১২২৩৩৪৪ এই নম্বরে"}]) == 1
+    assert "01911223344" in capsys.readouterr().out
+
+
+def test_a_missing_file_says_how_to_build_it():
+    from evals.check_labels import main
+
+    with pytest.raises(SystemExit) as stopped:
+        main("evals/data/not_here.jsonl")
+
+    assert "build_claude_labels.py" in str(stopped.value)
