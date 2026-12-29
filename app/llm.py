@@ -55,6 +55,7 @@ class FakeModel:
     """
 
     name = "fake"
+    handles_banglish = True
 
     def reply(self, prompt: str) -> ModelReply:
         token = PHONE_TOKEN.search(prompt)
@@ -67,6 +68,13 @@ class FakeModel:
 
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
+
+# Measured, not guessed: see evals/compare_models.py. qwen2.5:3b answered a
+# Banglish request to change a number politely and did nothing, four times out
+# of four, while qwen3:4b got it right every time. A model is assumed to cope
+# until it is shown not to, because wrongly nagging a customer costs more than
+# staying quiet.
+WEAK_AT_BANGLISH = frozenset({"qwen2.5:3b"})
 
 SYSTEM = """You are a support agent for HishabPay, a mobile wallet in Bangladesh.
 
@@ -159,6 +167,7 @@ class OllamaModel:
         client: httpx.Client | None = None,
     ):
         self.name = name
+        self.handles_banglish = name not in WEAK_AT_BANGLISH
         # Very generous on purpose. On a machine with no graphics card a model
         # that reasons before answering took 67s to 300s for the same question
         # in testing, and a timeout here looks to the customer like a fault.

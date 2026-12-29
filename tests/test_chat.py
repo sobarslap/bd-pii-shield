@@ -105,6 +105,7 @@ class SilentModel:
     """
 
     name = "silent"
+    handles_banglish = True
 
     def reply(self, prompt: str) -> ModelReply:
         token = PHONE_TOKEN.search(prompt)
@@ -137,6 +138,7 @@ class DoesNothingModel:
     """
 
     name = "does-nothing"
+    handles_banglish = False  # stands for qwen2.5:3b
 
     def reply(self, prompt: str) -> ModelReply:
         return ModelReply(text="Thik ache, ami dekhchi.", tool_call=None)
@@ -189,3 +191,39 @@ def test_no_notice_when_a_number_is_mentioned_but_no_change_asked_for(client):
         app.dependency_overrides.clear()
 
     assert body["notice"] is None
+
+
+def test_a_banglish_message_is_told_which_languages_work(client):
+    """With a model that misses Banglish, the customer hears both things:
+    nothing changed, and why it is likely to happen again."""
+    using(DoesNothingModel)
+    try:
+        body = send(client, f"Amar notun number {PHONE}, update kore den.")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert "not changed" in body["notice"]
+    assert "Bangla or English" in body["notice"]
+
+
+def test_a_capable_model_never_asks_anyone_to_change_language(client):
+    get_wallet().create("u1", "01555555555")
+    using(SilentModel)
+    try:
+        body = send(client, f"Amar notun number {PHONE}, update kore den.")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert body["action"]["status"] == "done"
+    assert body["notice"] is None
+
+
+def test_an_english_message_is_never_asked_to_change_language(client):
+    using(DoesNothingModel)
+    try:
+        body = send(client, f"Please change my phone number to {PHONE}.")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert "not changed" in body["notice"]
+    assert "Bangla or English" not in body["notice"]

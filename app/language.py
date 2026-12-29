@@ -1,0 +1,66 @@
+"""Spots Banglish: Bangla written in English letters.
+
+This exists because of something measured, not guessed. `qwen2.5:3b` answers a
+Banglish request to change a phone number politely and then does nothing, four
+times out of four (see `evals/compare_models.py`). A model that silently skips
+the work is worse than one that says it cannot help, so when a model known to
+be weak at Banglish is in use, the customer is told to write in Bangla or
+English instead.
+
+This is a word list, not a language detector. It is deliberately dull: a
+cleverer guess that is sometimes wrong would annoy customers writing ordinary
+English, and annoying them is the whole cost of being wrong here.
+"""
+
+import re
+
+BANGLA_SCRIPT = re.compile(r"[\u0980-\u09FF]")
+WORD = re.compile(r"[a-z]+")
+
+# Romanised Bangla words common in support messages. Every one was checked
+# against an English dictionary: a word that is also English is left out, however
+# common it is in Bangla. "ache", "chai" and "din" are all missing for that
+# reason, and "na", "ki" and "ar" are missing for being too short to be safe.
+BANGLISH_WORDS = frozenset(
+    """
+    amar ami amake amader amra apnar apni apnake apnader tumi tomar tomake
+    kore koren korbo korte korchi korlam korun korini korbe korechi
+    hobe hoyeche hocche hoyni hoye
+    achhe asche ase asi aso
+    nai nei
+    kothay kobe keno kivabe kibhabe kemon
+    notun puran purano
+    taka poisa
+    bolun bolen bolo bolchi janan janai jante
+    chaile chacchi chai_na
+    lagbe lagche lage
+    bhalo valo kharap
+    onek ektu kichu kisu
+    ekta duita duto tinta
+    kintu tahole jodi karon tai shudhu matro abar ekhon
+    jonno theke porjonto shathe songe
+    dhonnobad dekhun dekhi dekhte
+    pathan pathiye pathate
+    diyechi diyeche dilam diye
+    peyechi payni pabo
+    taratari aste somoy
+    bhai apa bondhu
+    hoilo holo chilo
+    """.split()
+)
+
+# Two distinct words, not one. A single match is too easy to hit by accident:
+# an English message mentioning "taka" is still English.
+ENOUGH = 2
+
+
+def looks_banglish(message: str) -> bool:
+    """True when the message reads as Bangla typed in English letters.
+
+    Give this the MASKED message. It only counts words, so masking costs it
+    nothing, and that way this never has to see a real value.
+    """
+    if BANGLA_SCRIPT.search(message):
+        return False  # written in Bangla properly; the models handle that
+    found = set(WORD.findall(message.lower())) & BANGLISH_WORDS
+    return len(found) >= ENOUGH

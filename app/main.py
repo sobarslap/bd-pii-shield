@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from app.audit import AuditLog, erase
 from app.detect import detect
+from app.language import looks_banglish
 from app.llm import (
     FakeModel,
     Model,
@@ -38,6 +39,20 @@ PAGE = Path(__file__).resolve().parent / "static" / "index.html"
 # Long enough for any real support message. Without a limit, one huge message
 # kept the whole server busy for minutes.
 MAX_MESSAGE = 5_000
+
+NOTHING_CHANGED = (
+    "আপনার নম্বর পরিবর্তন করা হয়নি। "
+    "Your number was not changed. If you wanted it changed, "
+    "please ask a person to help."
+)
+
+# Only shown when the model in use is known to miss Banglish requests. It asks
+# for Bangla or English because those are the two the model handles; it is a
+# limit of this setup, not a rule about how anyone should write.
+PLEASE_WRITE_IN = (
+    "দয়া করে বাংলায় বা ইংরেজিতে লিখুন, তাহলে আমরা আরও ভালোভাবে সাহায্য করতে পারব। "
+    "Please write in Bangla or English so we can help you properly."
+)
 
 MISSING_KEY = (
     "PII_SHIELD_KEY is missing. Copy .env.example to .env and put a key in it. "
@@ -194,7 +209,10 @@ def chat(
 
     action = None
     text = answer.text
-    notice = None
+    # Two separate things the customer may need telling, and both can be true
+    # of one message. The first is about what happened; the second is about
+    # why it is likely to keep happening.
+    notices = []
 
     if answer.tool_call is None and asked_to_change_a_number(masked_message):
         # The smaller models answer a request like this politely and then do
@@ -202,11 +220,12 @@ def chat(
         # Measured: see evals/compare_models.py. Saying plainly that nothing
         # changed is true whether the model missed the request or the customer
         # was only asking how.
-        notice = (
-            "আপনার নম্বর পরিবর্তন করা হয়নি। "
-            "Your number was not changed. If you wanted it changed, "
-            "please ask a person to help."
-        )
+        notices.append(NOTHING_CHANGED)
+
+    if not model.handles_banglish and looks_banglish(masked_message):
+        notices.append(PLEASE_WRITE_IN)
+
+    notice = " ".join(notices) or None
     if answer.tool_call is not None:
         result = run_tool(
             answer.tool_call, request.conversation_id, request.user_id, vault, wallet
