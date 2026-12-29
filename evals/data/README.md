@@ -47,6 +47,33 @@ One line of `dev.jsonl` is one message, as JSON:
 - Ask a friend to label 50 of them again on their own, then compare. The README
   reports how often you two agreed.
 
+## Labelling without counting characters
+
+Put the raw messages one per line in a plain text file, then:
+
+```powershell
+uv run python evals/label.py evals/data/raw.txt evals/data/dev.jsonl
+```
+
+It shows one message at a time, points at anything that might be personal data,
+and you press one key: `p` phone, `n` NID, `b` birth registration, `t` TIN,
+`k` bank, `c` card, `s` passport, `e` email, or **`x` for "not personal"**.
+
+Press `x` often. A number you mark harmless is how a false alarm becomes
+measurable, so those keystrokes are worth as much as the others.
+
+It writes the file as you go. Ctrl+C stops and keeps everything; run it again
+and it carries on from where you stopped. At the end it checks the file is
+valid.
+
+**Its suggestions are deliberately crude, and they do not come from
+`app/detect.py`.** If the detector chose what you were asked about, anything the
+detector cannot see would never be offered, so you could never label it, so it
+could never count as a miss — recall would be 100% by construction and the
+number would be a lie. Because the suggester is crude it will miss things and
+sometimes point at only half a value. Type the right value in at the
+`anything missed?` prompt; what you type replaces what it guessed.
+
 ## Check your file before scoring
 
 ```powershell

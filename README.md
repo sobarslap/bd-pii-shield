@@ -197,8 +197,17 @@ F1 to report. These are left blank on purpose rather than filled with a guess:
 | By type | — | — | — | — |
 | By language | — | — | — | — |
 
-To fill this in, label messages in the format described in
-[evals/data/README.md](evals/data/README.md) and run:
+To fill this in, collect real messages, label them with the helper (it computes the
+character offsets, so you never count them by hand), and score them:
+
+```powershell
+uv run python evals/label.py evals/data/raw.txt evals/data/dev.jsonl
+```
+
+The helper's suggestions come from its own crude pattern, never from `app/detect.py`. If the
+detector picked what you were asked about, anything it cannot see would never be offered for
+labelling and so could never be counted as a miss — recall would read 100% by construction.
+Format and rules: [evals/data/README.md](evals/data/README.md). Then:
 
 ```powershell
 uv run python evals/run.py evals/data/dev.jsonl
@@ -423,7 +432,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-203 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+226 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model
