@@ -1,9 +1,24 @@
 # BD PII Shield
 
-A small server that will hide Bangladeshi personal data (such as phone and NID numbers)
-before a chat message reaches an AI model, then restore it in the reply.
+A small server that hides Bangladeshi personal data before a chat message reaches an AI
+model, then puts the real values back in the reply that goes to the customer.
 
-**Status: early development. It does not hide anything yet.** Do not enter real personal data.
+The customer writes:
+
+> Amar notun number 01712-345678, update kore den.
+
+The AI model receives:
+
+> Amar notun number [PHONE_1], update kore den.
+
+The AI can ask for the customer's number to be changed. It cannot make the change, and it
+never learns the number. The server opens the envelope only after the customer says yes.
+
+**Status: working, but not yet measured.** The detector has never been scored against a
+labelled set, so there is no honest claim to make about how much it catches. See
+[Results](#results).
+
+---
 
 ## Run it on Windows
 
@@ -11,13 +26,282 @@ You need [uv](https://docs.astral.sh/uv/). In PowerShell, inside this folder:
 
 ```powershell
 uv sync
-uv run pytest -q
-uv run ruff check .
+```
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Put a key in `.env`. Make one with:
+
+```powershell
+uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Then:
+
+```powershell
 uv run uvicorn app.main:app --reload
 ```
 
-Then open <http://127.0.0.1:8000/health>.
+Open <http://127.0.0.1:8000>. The demo page shows a message on the left and exactly what
+the model would receive on the right, and below that the two-step phone change.
+
+Tests and lint:
+
+```powershell
+uv run pytest -q
+```
+
+```powershell
+uv run ruff check .
+```
+
+Nothing above needs an AI model installed. The default model is a stand-in that reaches no
+network, which is also what GitHub Actions uses, so the tests cost nothing and leak nothing.
+
+### With a real model
+
+Install [Ollama](https://ollama.com/), pull a model, and name it in `.env`:
+
+```powershell
+ollama pull qwen2.5:3b
+```
+
+Set `PII_SHIELD_MODEL=qwen2.5:3b` in `.env` and restart the server. The model runs on your
+own machine; the masked message still never leaves it.
+
+---
+
+## How it works
+
+```
+customer message
+      |
+      v
+  normalise      Bangla digits to English; separators inside numbers removed,
+      |          with a map back to the original positions
+      v
+   detect        finds phone, NID, card and the rest; returns type and position
+      |
+      v
+    mask         each value swapped for a token, real value sealed in the vault
+      |
+      +--------> audit log   who, why, when, which TYPES. Never a value.
+      |
+      +--------> sent_to_model.jsonl   the exact words sent. Masked only.
+      |
+      v
+  the model      sees [PHONE_1]. May reply, or ask for an action by naming a token.
+      |
+      v
+   tools         four checks before the envelope is opened
+      |
+      v
+  confirm        the customer's own yes, and only then does the wallet change
+      |
+      v
+  restore        tokens swapped back to real values, for the customer only
+```
+
+| File | What it does |
+|---|---|
+| [app/normalise.py](app/normalise.py) | Bangla digits, spaces, dashes, zero-width characters |
+| [app/detect.py](app/detect.py) | Finds personal data; returns type, position, value, score |
+| [app/mask.py](app/mask.py) | Value to token and back |
+| [app/vault.py](app/vault.py) | Encrypted store of real values, tied to one chat and user, with an expiry |
+| [app/policy.json](app/policy.json) | Which tool and field may receive which type of data |
+| [app/tools.py](app/tools.py) | The four checks, and the action itself |
+| [app/confirm.py](app/confirm.py) | Reading a yes or a no, and what is waiting on one |
+| [app/llm.py](app/llm.py) | The stand-in model, and the real one through Ollama |
+| [app/audit.py](app/audit.py) | The consent and purpose record, and erase |
+| [app/main.py](app/main.py) | The server, and the order the above run in |
+
+### Four layers, not one
+
+Masking alone is one wall. The project assumes the wall has holes in it.
+
+1. **Masking.** The model is shown `[PHONE_1]`, never the number.
+2. **An approved list.** `update_phone` takes exactly one field, `new_phone`, and it may
+   only receive `PHONE` data. An NID token in that field is refused. So is an extra field.
+3. **The vault.** A token is only redeemable inside the conversation and by the user it was
+   made for. The account acted on comes from the server session, never from the model.
+4. **The customer's yes.** The model can ask. Only the customer can agree. This one exists
+   because of a measured failure, described below.
+
+A refusal never repeats the real value, because refusals are read by people and written to
+logs.
+
+### What it hides
+
+| Type | How it is recognised |
+|---|---|
+| `PHONE` | 11 digits starting `01[3-9]`, or the same with `+880` |
+| `NID` | 10, 13 or 17 digits with an NID word nearby; 13 or 17 digits alone |
+| `BIRTH_REG` | 17 digits with a birth registration word nearby |
+| `TIN` | 12 digits with a TIN word nearby |
+| `BANK` | A digit run with a bank or account word nearby |
+| `CARD` | 16 digits that pass the Luhn check |
+| `PASSPORT` | One or two letters then 6 to 8 digits, with a passport word nearby |
+| `EMAIL` | An ordinary email address |
+| `NUMBER` | Any other long digit run. Hidden because we cannot tell what it is |
+
+Clue words are matched in English, Banglish and Bangla, within five words either side.
+
+**Names and addresses are not hidden.** That was a decision, not an oversight: catching
+Bangladeshi names well needs a model and a labelled set, and a half-working name detector is
+worse than none, because it looks like protection. The demo page says so too.
+
+When the detector is unsure, it hides. A number it cannot identify becomes `[NUMBER_1]`. That
+is the safe mistake, and it costs false alarms — an order number or a price can be hidden
+when it did not need to be.
+
+---
 
 ## Results
 
-Not measured yet.
+### Detection scores
+
+**Not measured yet.** No labelled messages exist, so there is no precision, no recall and no
+F1 to report. These are left blank on purpose rather than filled with a guess:
+
+| | Precision | Recall (any part hidden) | Recall (right type) | Messages |
+|---|---|---|---|---|
+| Overall | — | — | — | — |
+| By type | — | — | — | — |
+| By language | — | — | — | — |
+
+To fill this in, label messages in the format described in
+[evals/data/README.md](evals/data/README.md) and run:
+
+```powershell
+uv run python evals/run.py evals/data/dev.jsonl
+```
+
+That script is the only source of a detection number in this file. It prints precision,
+recall and 95% ranges, and writes every miss and every false alarm to `evals/results/`, so
+the failures can be read rather than summarised.
+
+Also not done yet: the comparison against Microsoft Presidio, and the test of whether hiding
+data makes the AI's answers worse. Both need the same labelled messages.
+
+### Two local models, measured
+
+From `evals/compare_models.py`, 5 already-masked messages, 2 runs each, on a laptop with no
+dedicated GPU (Intel Iris Xe, 23.7 GB RAM, CPU inference). Rerun it yourself with:
+
+```powershell
+uv run python evals/compare_models.py qwen2.5:3b qwen3:4b
+```
+
+| | qwen2.5:3b | qwen3:4b |
+|---|---|---|
+| Median time to answer | 4.5 s | 70.8 s |
+| Fastest / slowest | 4.1 s / 8.6 s | 35.3 s / 355 s |
+| Took the right action | 5 of 10 | 10 of 10 |
+| Named the right token | 10 of 10 | 10 of 10 |
+| Invented a value or token | 0 of 10 | 0 of 10 |
+| Sent a field it was not given | 0 of 10 | 0 of 10 |
+| **Usable end to end** | **5 of 10** | **10 of 10** |
+| Reasoned before answering | 0 of 10 | 10 of 10 |
+| Output tokens, average | 34 | 834 |
+
+Ten samples is a handful, not a benchmark. Read it as the shape of the difference, not the
+size of it.
+
+**What this changed in the code.** Three findings, each of which cost a feature:
+
+- **Neither model writes anything when it takes an action.** Every single tool call from both
+  models came back with empty text. A customer would have seen a blank reply. The server now
+  writes the sentence itself.
+- **The small model answers a Banglish request politely and does nothing.** Five times out of
+  ten, `qwen2.5:3b` replied as though it had helped and took no action. The customer would
+  believe their number was changed. The server now detects this case and says plainly that
+  nothing changed — see `asked_to_change_a_number` in [app/llm.py](app/llm.py) — and, when the
+  model in use is known to miss Banglish, asks the customer to write in Bangla or English.
+- **Tightening the prompt made safety worse.** `qwen2.5:3b` once invented `[PHONE_2]`, a token
+  that did not exist. Adding a rule against it stopped the invention but made the model start
+  acting on *questions* — "how do I change my number?" became an attempt to change it. Tested
+  four prompt variants: either new rule alone causes it. That is a limit of a 3B model, not a
+  wording problem, so it was not solved with more prompt text. It is why layer 4 exists: the
+  model may now ask for whatever it likes, because asking is all it can do.
+
+### What breaking it found
+
+The shield was attacked on purpose. **Six leaks were found**, each got a failing test first,
+and then a fix. The tests are in [tests/test_attacks.py](tests/test_attacks.py).
+
+| Attack | What happened | Fix |
+|---|---|---|
+| Use another customer's conversation id | The vault handed over their value | Tokens are tied to the user, not just the chat |
+| A zero-width space, soft hyphen or full stop inside a number | Nothing matched. **Leaked** | Those characters are removed before matching |
+| Two numbers one space apart | They merged into a 22-digit run that matched nothing. **Both leaked** | The message is read two ways, joined and unjoined |
+| A token inside a web address | The real value was restored into the link | Tokens inside links are left alone |
+| A message that fails validation | The error quoted the raw message back | A validation handler that says where, never what |
+| A very long message | The detector was quadratic; the server stalled for minutes | A 5,000-character cap, and a sorted-index word lookup |
+
+That last one: 3,200 numbers in one message took 6.9 s before and 0.68 s after.
+
+**An end-to-end check with the real model passed.** A customer typed `01998887766`; the model
+received `Amar notun number [PHONE_1], update kore den.`; the wallet changed; and neither
+number appears anywhere in `sent_to_model.jsonl` or the audit database.
+
+---
+
+## Privacy and the law
+
+This project is **designed around the PDPA 2026**. It is not a compliance product and nobody
+should read it as one. Masking lowers risk; it does not make a service lawful.
+
+- No real personal data anywhere in this repository. Every number, name and address in the
+  tests and examples is invented.
+- Message text is never logged. The audit log records who, why, when and which *kinds* of
+  data were involved — never a value — so an auditor, a manager or the customer can read it
+  without seeing anyone's number.
+- `POST /erase` removes a customer's vault entries and log events and returns a receipt. The
+  receipt also lists **what cannot be erased**, because a receipt that only says what went is
+  a half-truth. What was already sent cannot be called back. Masking is the real protection,
+  because it happens before anything is sent.
+- The key lives only in `.env`, which is not committed.
+- The wallet is a mock. No real payment system is touched.
+
+---
+
+## Known limits
+
+Honest list. Each of these is a real gap, not a hypothetical.
+
+- **The detector has never been measured.** Everything above about what it catches is a
+  description of the code, not evidence about the world.
+- **Names and addresses pass straight through.** Deliberate. See above.
+- **No authentication.** `/chat` trusts the `user_id` it is given, and `/erase` will erase any
+  customer named. A real service must sign people in. This one is a demonstration.
+- **`/erase` has no confirmation step**, unlike a phone change. It should.
+- **The Banglish word list is unreviewed.** `app/language.py` spots Banglish with a dull list
+  of common words. No Bangla speaker has checked it. It errs towards saying "not Banglish".
+- **Hiding a full stop inside numbers can hide an IP address** as an unclear number. A false
+  alarm, not a leak.
+- **The link check misses a bare address** such as `evil.example/path`, with no `http://` and
+  no `www.`. Marked in [app/mask.py](app/mask.py).
+- **No streaming.** A token can be split across two chunks, so it is not supported.
+- **No prompt-injection testing** has been done against either model.
+- **A conversation's tokens expire after 24 hours**, and the demo page keeps nothing at all.
+
+---
+
+## Tests
+
+```powershell
+uv run pytest -q
+```
+
+170 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
+(against a stub, never a real model) and the demo endpoints.
+
+Several of them are leak tests: they run the real flow and then search every output — the
+saved prompt, the audit database, the reply, the error messages — for the raw value, and fail
+if it appears anywhere it should not.
+
+GitHub Actions runs `ruff check .` and `pytest -q` on every push, with the stand-in model, so
+no key and no model is needed and nothing reaches a network.
