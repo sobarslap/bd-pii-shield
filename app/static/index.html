@@ -5,110 +5,311 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BD PII Shield — what the AI sees</title>
 <style>
-  :root { color-scheme: light dark; }
+  :root {
+    --bg: #07140e;
+    --deep: #0b1f16;
+    --panel: rgba(255, 255, 255, 0.035);
+    --panel-high: rgba(255, 255, 255, 0.06);
+    --line: rgba(255, 255, 255, 0.10);
+    --ink: #e9f4ed;
+    --muted: #96b3a3;
+    --mint: #58e39b;
+    --mint-soft: rgba(88, 227, 155, 0.14);
+    --on-mint: #052617;
+    --warn: #ff7a7a;
+    --radius: 1.25rem;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+
   body {
-    font-family: "Nirmala UI", "Noto Sans Bengali", system-ui, sans-serif;
-    max-width: 60rem; margin: 0 auto; padding: 1.5rem; line-height: 1.5;
+    margin: 0;
+    padding: clamp(0.75rem, 2vw, 1.75rem);
+    min-height: 100vh;
+    font-family: "Nirmala UI", "Noto Sans Bengali", system-ui, -apple-system, sans-serif;
+    line-height: 1.55;
+    color: var(--ink);
+    background:
+      radial-gradient(1100px 620px at 78% -8%, #14402c 0%, transparent 62%),
+      radial-gradient(760px 520px at 4% 108%, #103223 0%, transparent 58%),
+      var(--bg);
   }
-  h1 { margin-bottom: 0.25rem; font-size: 1.5rem; }
-  .lead { margin-top: 0; opacity: 0.8; }
+
+  /* The whole page sits inside one soft-edged window, as the reference does. */
+  .shell {
+    max-width: 78rem;
+    margin: 0 auto;
+    background: linear-gradient(180deg, rgba(255,255,255,0.045), rgba(255,255,255,0.015));
+    border: 1px solid var(--line);
+    border-radius: clamp(1.25rem, 2.5vw, 2rem);
+    padding: clamp(1.1rem, 3vw, 2.75rem);
+    box-shadow: 0 32px 80px rgba(0, 0, 0, 0.45);
+  }
+
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 1rem; flex-wrap: wrap; margin-bottom: clamp(1.5rem, 4vw, 3rem);
+  }
+
+  .brand { display: flex; align-items: center; gap: 0.7rem; }
+
+  /* Two overlapping discs in the flag's green and red. */
+  .mark { position: relative; width: 2.4rem; height: 2.4rem; flex: none; }
+  .mark i {
+    position: absolute; top: 0.35rem; width: 1.7rem; height: 1.7rem;
+    border-radius: 50%; display: block;
+  }
+  .mark i:first-child { left: 0; background: #27a567; }
+  .mark i:last-child { right: 0; background: #e8524f; mix-blend-mode: screen; }
+
+  .brand span {
+    font-weight: 700; letter-spacing: 0.14em; font-size: 0.82rem;
+    text-transform: uppercase;
+  }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 0.45rem;
+    padding: 0.4rem 0.9rem; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--panel);
+    font-size: 0.8rem; color: var(--muted);
+  }
+
+  .dot {
+    width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--mint);
+    box-shadow: 0 0 0 0 rgba(88, 227, 155, 0.55);
+    animation: pulse 2.4s ease-out infinite;
+  }
+  @keyframes pulse {
+    70% { box-shadow: 0 0 0 0.5rem rgba(88, 227, 155, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(88, 227, 155, 0); }
+  }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+
+  h1 {
+    margin: 0 0 0.75rem;
+    font-size: clamp(2.1rem, 6vw, 3.9rem);
+    line-height: 1.04;
+    letter-spacing: -0.03em;
+    font-weight: 700;
+    max-width: 18ch;
+  }
+  h1 em { font-style: normal; color: var(--mint); }
+
+  .lead { margin: 0; color: var(--muted); max-width: 54ch; font-size: 1.02rem; }
+
+  h2 {
+    font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em;
+    color: var(--muted); margin: 0 0 0.6rem; font-weight: 600;
+  }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 1.1rem;
+  }
+
   .warning {
-    border: 2px solid #b00020; background: #b000200f; color: inherit;
-    padding: 0.75rem 1rem; border-radius: 0.5rem; margin: 1rem 0;
+    border: 1px solid rgba(255, 122, 122, 0.35);
+    background: rgba(255, 122, 122, 0.08);
+    border-radius: var(--radius);
+    padding: 0.9rem 1.15rem;
+    margin: clamp(1.5rem, 4vw, 2.5rem) 0 1.25rem;
+    color: #ffd9d9; font-size: 0.93rem;
   }
-  .warning strong { color: #b00020; }
-  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-  @media (max-width: 40rem) { .panes { grid-template-columns: 1fr; } }
-  h2 { font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  .warning strong { color: var(--warn); }
+
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: stretch; }
+  @media (max-width: 52rem) { .panes { grid-template-columns: 1fr; } }
+
   textarea, .output {
-    width: 100%; min-height: 9rem; box-sizing: border-box; padding: 0.75rem;
-    font: inherit; border: 1px solid currentColor; border-radius: 0.5rem;
-    background: transparent; color: inherit; white-space: pre-wrap; overflow-wrap: anywhere;
+    width: 100%; min-height: 10.5rem; padding: 0.9rem 1rem;
+    font: inherit; font-size: 0.97rem;
+    border: 1px solid var(--line); border-radius: 0.9rem;
+    background: rgba(0, 0, 0, 0.22); color: var(--ink);
+    white-space: pre-wrap; overflow-wrap: anywhere; resize: vertical;
   }
-  .output { opacity: 0.95; }
-  ul { padding-left: 1.2rem; }
-  .unsure { opacity: 0.75; font-style: italic; }
-  footer { margin-top: 2rem; font-size: 0.9rem; opacity: 0.8; }
-  button { font: inherit; padding: 0.4rem 0.8rem; border-radius: 0.4rem; cursor: pointer; }
-  .turn { border: 1px solid currentColor; border-radius: 0.5rem; padding: 0.6rem 0.8rem;
-          margin-bottom: 0.6rem; }
-  .turn div { margin: 0.15rem 0; overflow-wrap: anywhere; }
-  .who { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;
-         opacity: 0.7; margin-right: 0.4rem; }
-  .saw { opacity: 0.8; font-family: ui-monospace, Consolas, monospace; font-size: 0.9rem; }
-  .badge { display: inline-block; font-size: 0.75rem; border: 1px solid currentColor;
-           border-radius: 0.3rem; padding: 0 0.35rem; opacity: 0.85; }
-  .say { display: flex; gap: 0.5rem; margin: 0.75rem 0; }
-  .say input { flex: 1; font: inherit; padding: 0.5rem; border-radius: 0.4rem;
-               border: 1px solid currentColor; background: transparent; color: inherit; }
-  .wallet { border: 1px dashed currentColor; border-radius: 0.5rem; padding: 0.6rem 0.8rem; }
+  textarea::placeholder { color: rgba(150, 179, 163, 0.6); }
+  textarea:focus-visible, input:focus-visible, button:focus-visible {
+    outline: 2px solid var(--mint); outline-offset: 2px;
+  }
+  .output {
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 0.92rem; color: #cfeeda;
+  }
+  .output:empty::before {
+    content: "Nothing yet — type a message on the left.";
+    color: var(--muted); font-family: inherit;
+  }
+
+  .btn {
+    font: inherit; font-weight: 600; cursor: pointer;
+    padding: 0.62rem 1.3rem; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--panel-high); color: var(--ink);
+    transition: transform 0.12s ease, background 0.12s ease;
+  }
+  .btn:hover { background: rgba(255, 255, 255, 0.1); }
+  .btn:active { transform: translateY(1px); }
+  .btn-main {
+    background: var(--mint); color: var(--on-mint); border-color: transparent;
+    box-shadow: 0 10px 26px rgba(88, 227, 155, 0.2);
+  }
+  .btn-main:hover { background: #6cf0a8; }
+
+  .row { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+
+  #found { list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0; margin: 0; }
+  #found li {
+    padding: 0.35rem 0.8rem; border-radius: 999px;
+    background: var(--mint-soft); border: 1px solid rgba(88, 227, 155, 0.3);
+    font-size: 0.84rem; color: #c7f5dc;
+  }
+  #found li.unsure {
+    background: rgba(255, 200, 120, 0.1); border-color: rgba(255, 200, 120, 0.3);
+    color: #ffe0b0; font-style: normal;
+  }
+  #found:empty::before { content: "Nothing found yet."; color: var(--muted); font-size: 0.88rem; }
+
+  .split { display: grid; grid-template-columns: 1fr 1.25fr; gap: 1rem; align-items: start; }
+  @media (max-width: 52rem) { .split { grid-template-columns: 1fr; } }
+
+  .wallet {
+    border: 1px dashed rgba(88, 227, 155, 0.4); background: rgba(88, 227, 155, 0.05);
+    border-radius: var(--radius); padding: 1rem 1.15rem; margin-bottom: 0.9rem;
+  }
+  .wallet small { display: block; color: var(--muted); font-size: 0.78rem;
+                  text-transform: uppercase; letter-spacing: 0.1em; }
+  .wallet strong { font-size: 1.35rem; font-family: ui-monospace, Consolas, monospace; }
+
+  .say { display: flex; gap: 0.6rem; margin: 0 0 0.9rem; }
+  .say input {
+    flex: 1; min-width: 0; font: inherit; padding: 0.62rem 1rem;
+    border-radius: 999px; border: 1px solid var(--line);
+    background: rgba(0, 0, 0, 0.22); color: var(--ink);
+  }
+  .say input::placeholder { color: rgba(150, 179, 163, 0.6); }
+
+  .turn {
+    border: 1px solid var(--line); background: var(--panel);
+    border-radius: 1rem; padding: 0.8rem 1rem; margin-bottom: 0.7rem;
+  }
+  .turn > div { margin: 0.3rem 0; overflow-wrap: anywhere; }
+  .who {
+    font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.1em;
+    color: var(--muted); margin-right: 0.5rem;
+  }
+  .saw { font-family: ui-monospace, Consolas, monospace; font-size: 0.88rem; color: #9ddcb8; }
+  .badge {
+    display: inline-block; font-size: 0.72rem; margin-top: 0.35rem;
+    border-radius: 999px; padding: 0.2rem 0.7rem;
+    background: var(--mint-soft); border: 1px solid rgba(88, 227, 155, 0.3); color: #c7f5dc;
+  }
+  #chat:empty::before { content: "No messages yet."; color: var(--muted); font-size: 0.9rem; }
+
+  .note { color: var(--muted); font-size: 0.86rem; margin: 0.9rem 0 0; max-width: 70ch; }
+  .note em { color: #c7f5dc; font-style: normal; font-family: ui-monospace, Consolas, monospace; }
+
+  hr { border: none; border-top: 1px solid var(--line); margin: clamp(2rem, 5vw, 3.25rem) 0; }
+
+  footer { margin-top: clamp(2rem, 5vw, 3.25rem); color: var(--muted); font-size: 0.9rem; }
+  footer p { max-width: 70ch; }
+  footer strong { color: var(--ink); }
+  .ends {
+    margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid var(--line);
+    text-align: center; font-size: 0.85rem;
+  }
 </style>
 </head>
 <body>
 
-<h1>BD PII Shield</h1>
-<p class="lead">Type a customer message on the left. The right side is exactly what would
-be sent to the AI model.</p>
+<div class="shell">
 
-<div class="warning">
-  <strong>Please do not enter real personal data.</strong>
-  Use invented numbers only. This is a demonstration, not a service.
-  Nothing you type here is saved: the page keeps no record, writes nothing to disk,
-  and sends your text to no AI model.
-</div>
-
-<p><button id="example" type="button">Fill in an example</button></p>
-
-<div class="panes">
-  <div class="pane">
-    <h2>Customer message</h2>
-    <textarea id="message" spellcheck="false"
-      placeholder="Amar notun number 01712-345678, update kore den."></textarea>
+  <div class="topbar">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"><i></i><i></i></span>
+      <span>BD PII Shield</span>
+    </div>
+    <span class="chip"><span class="dot"></span>Nothing typed here is stored</span>
   </div>
-  <div class="pane">
-    <h2>What the AI sees</h2>
-    <div class="output" id="masked" aria-live="polite"></div>
+
+  <h1>See exactly what the AI <em>is told</em>.</h1>
+  <p class="lead">Type a customer message on the left. The right side is, character for
+  character, what would be sent to the model. Real values never leave this server.</p>
+
+  <div class="warning">
+    <strong>Please do not enter real personal data.</strong>
+    Use invented numbers only. This is a demonstration, not a service.
+    Nothing you type here is saved: the page keeps no record, writes nothing to disk,
+    and sends your text to no AI model.
   </div>
+
+  <div class="row" style="margin-bottom: 1rem;">
+    <button class="btn btn-main" id="example" type="button">Fill in an example</button>
+  </div>
+
+  <div class="panes">
+    <div class="card">
+      <h2>Customer message</h2>
+      <textarea id="message" spellcheck="false"
+        placeholder="Amar notun number 01712-345678, update kore den."></textarea>
+    </div>
+    <div class="card">
+      <h2>What the AI sees</h2>
+      <div class="output" id="masked" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top: 1rem;">
+    <h2>What was found</h2>
+    <ul id="found"></ul>
+    <p class="note">In the example, the order number stays visible on purpose. The word
+    <em>order</em> beside a number marks it as a reference, not a person. Hiding everything
+    would be easy; knowing what not to hide is the harder half.</p>
+  </div>
+
+  <hr>
+
+  <h1 style="font-size: clamp(1.6rem, 4vw, 2.6rem);">Changing a number takes <em>two steps</em>.</h1>
+  <p class="lead">The AI can ask for a change. It cannot make one. Only your own
+  <strong>yes</strong> does that, and the AI never sees the number either time.</p>
+
+  <div class="split" style="margin-top: 1.5rem;">
+    <div>
+      <div class="wallet">
+        <small>Number on the account</small>
+        <strong id="number">01555555555</strong>
+      </div>
+      <form class="say" id="say">
+        <label for="line" class="who" style="align-self: center;">You</label>
+        <input id="line" autocomplete="off" spellcheck="false"
+               placeholder="Amar notun number 01712-345678...">
+        <button class="btn btn-main" type="submit">Send</button>
+      </form>
+      <div class="row">
+        <button class="btn" id="tryit" type="button">Try an example</button>
+        <button class="btn" id="restart" type="button">Start again</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>The exchange</h2>
+      <div id="chat" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <footer>
+    <p><strong>About this part:</strong> it uses a stand-in model, not a real one, so the
+    page works with no AI installed and your words are sent to no model. The whole
+    conversation is rebuilt from nothing on every message, which is why it stores
+    nothing. The real server can use a local AI model instead.</p>
+    <p><strong>What this version does not hide:</strong> a name with no cue word beside it,
+    and every address. A name the customer spells out — "amar naam ..." — is hidden, but a
+    bare one is not, and place names are passed through. A number it cannot identify is
+    hidden anyway and marked unsure, which is why a harmless code is sometimes hidden too.</p>
+    <p>Designed around the Personal Data Protection Act, 2026. This is not a compliance
+    certification and not legal advice.</p>
+    <div class="ends">Masking · Approved fields · Vault ownership · Your own yes</div>
+  </footer>
+
 </div>
-
-<h2>What was found</h2>
-<ul id="found"></ul>
-
-<hr style="margin: 2rem 0; opacity: 0.3;">
-
-<h2>Changing a number: it takes two steps</h2>
-<p class="lead">The AI can ask for a change. It cannot make one. Only your own
-<strong>yes</strong> does that, and the AI never sees the number either time.
-Ask to change your number, then answer.</p>
-
-<div class="wallet">Number on the account: <strong id="number">01555555555</strong></div>
-
-<form class="say" id="say">
-  <label for="line" class="who">You</label>
-  <input id="line" autocomplete="off" spellcheck="false"
-         placeholder="Amar notun number 01712-345678, update kore den.">
-  <button type="submit">Send</button>
-</form>
-
-<p>
-  <button id="tryit" type="button">Try an example</button>
-  <button id="restart" type="button">Start again</button>
-</p>
-
-<div id="chat" aria-live="polite"></div>
-
-<footer>
-  <p><strong>About this part:</strong> it uses a stand-in model, not a real one, so the
-  page works with no AI installed and your words are sent to no model. The whole
-  conversation is rebuilt from nothing on every message, which is why it stores
-  nothing. The real server can use a local AI model instead.</p>
-  <p><strong>What this version does not hide:</strong> names and addresses. They need a
-  language model rather than a pattern, so they are still passed through. A number it
-  cannot identify is hidden anyway and marked unsure, which is why a harmless code is
-  sometimes hidden too.</p>
-  <p>Designed around the Personal Data Protection Act, 2026. This is not a compliance
-  certification and not legal advice.</p>
-</footer>
 
 <script>
 const message = document.querySelector('#message');

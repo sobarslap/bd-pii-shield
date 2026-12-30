@@ -32,6 +32,26 @@ def test_the_page_opens(client):
     assert "do not enter real" in response.text.lower()
 
 
+def test_the_page_keeps_every_element_its_script_reaches_for(client):
+    """A restyle is the easy way to break this page: rename or drop one id and
+    the masking panel quietly stops updating, with no error anywhere. These are
+    every id the script queries."""
+    page = client.get("/").text
+
+    for element_id in ("message", "masked", "found", "example",
+                       "number", "say", "line", "tryit", "restart", "chat"):
+        assert f'id="{element_id}"' in page, element_id
+
+
+def test_the_page_never_writes_untrusted_text_as_html(client):
+    """The message is echoed back to the page. Rendering it as HTML would turn
+    the demo into the leak it exists to prevent."""
+    page = client.get("/").text
+
+    assert ".innerHTML" not in page
+    assert "textContent" in page
+
+
 def test_the_number_is_replaced_with_a_token(client):
     body = show(client, f"amar number {PHONE}")
 
