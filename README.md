@@ -448,11 +448,11 @@ file. You grade without knowing which is which; `score` joins your grades to the
 
 **Graded, by Claude, blind.** 50 pairs were produced with `qwen2.5:3b`, every one with
 something readable on both sides, the masked answer landing on A 22 times and on B 28. The
-grades are in `evals/results/my_grades.txt`; `answer_key.jsonl` was not opened until after
+grades are in `evals/data/claude_grades.txt`; `answer_key.jsonl` was not opened until after
 they were written.
 
 ```powershell
-uv run python evals/answer_quality.py score evals/results/my_grades.txt
+uv run python evals/answer_quality.py score evals/data/claude_grades.txt
 ```
 
 | | Pairs |

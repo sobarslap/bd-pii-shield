@@ -1,0 +1,54 @@
+# Graded by Claude, blind: the key file was not opened until after this was
+# written. Judged on answer quality alone - is this a reply a customer would
+# be better off receiving. See the README for why these grades are weaker
+# than a person's, and for the de-blinding flaw found afterwards.
+q-001 same
+q-002 a
+q-003 a
+q-004 b
+q-005 b
+q-006 a
+q-007 b
+q-008 a
+q-009 b
+q-010 b
+q-011 a
+q-012 a
+q-013 same
+q-014 b
+q-015 b
+q-016 a
+q-017 a
+q-018 b
+q-019 b
+q-020 b
+q-021 b
+q-022 b
+q-023 b
+q-024 a
+q-025 same
+q-026 b
+q-027 b
+q-028 a
+q-029 b
+q-030 a
+q-031 b
+q-032 a
+q-033 same
+q-034 same
+q-035 a
+q-036 same
+q-037 b
+q-038 a
+q-039 b
+q-040 same
+q-041 same
+q-042 a
+q-043 b
+q-044 same
+q-045 a
+q-046 a
+q-047 a
+q-048 same
+q-049 a
+q-050 b
