@@ -339,3 +339,61 @@ def test_the_clue_still_counts_when_bangla_puts_a_word_between():
     """Two words of reach, not one: "জন্ম তারিখ <date>" is birth, then date,
     then the value."""
     assert [e.type for e in detect("জন্ম তারিখ ১২/০৭/১৯৯৮ ভুল আছে")] == ["DOB"]
+
+
+# --- a number with letters inside it ----------------------------------------
+# Found by the blind annotator on message 60 of the collected set: the first
+# miss anyone but the author found. The detector wanted a clean run of digits
+# and gave up the moment a letter appeared, so a fat-fingered number went to
+# the model untouched. These values are invented; only the shape is real.
+
+def test_a_mobile_number_with_letters_typed_into_it_is_still_hidden():
+    found = detect("agent number 01544-props221 vul dilam oi number e gese taka")
+    assert [e.type for e in found] == ["NUMBER"]
+    assert found[0].value == "01544-props221"
+
+
+def test_a_single_mistyped_letter_does_not_let_a_number_through():
+    assert types_found("amar number 01544-2a21109 e pathan") == ["NUMBER"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "order #BZ99213 koi vai, 7 din hoye gelo",
+        "delivery boy call dhore na, tracking TRK-5567A1",
+        "bill pay korlam kintu show kortese na, ref: PAY77231",
+        "transaction id 8GH22KPL09 er status ki",
+        "invoice INV00231 er against e refund koi",
+        "ticket diyechilam, number CARE-99210, kono reply nai",
+        "unauthorized txn ID 55POKL22 at 3am",
+        "promo code SAVE50 kaj kortese na checkout e",
+        "unknown merchant XZ-STORE theke 899 charge",
+        "ussd *247# kaj kortese na ajke",
+        "015 ta ki valid operator",
+    ],
+)
+def test_a_reference_code_is_not_read_as_a_mangled_number(text):
+    """The reason this rule is gated on an 01[3-9] prefix and a digit count.
+    Every one of these sits in the collected messages, and hiding any of them
+    would be a false alarm on something that names no one."""
+    assert "NUMBER" not in types_found(text)
+
+
+def test_a_bangla_suffix_glued_to_a_number_is_left_to_the_digit_run():
+    """"01712345678er theke" is a whole number with a case ending stuck on it,
+    not a mangled one. The digit run already hides it, and matching here too
+    would pull the "er" inside the token, so the same number written with and
+    without the suffix would get two different tokens."""
+    found = detect("01712345678er theke taka gese")
+    assert [e.type for e in found] == ["PHONE"]
+    assert found[0].value == "01712345678"
+
+
+def test_the_garbled_value_is_hidden_as_a_number_so_it_cannot_change_a_phone():
+    """NUMBER, not PHONE, and deliberately. We cannot read a garbled value as a
+    confirmed mobile number, and update_phone accepts only [PHONE_n] - so this
+    reaches the customer's own yes instead of being acted on."""
+    from app.detect import detect as scan
+
+    assert all(e.type != "PHONE" for e in scan("agent number 01544-props221 vul dilam"))

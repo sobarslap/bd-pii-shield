@@ -48,6 +48,25 @@ DATE = re.compile(r"(?<!\d)\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}(?!\d)")
 # Upgrade once the Department of Immigration and Passports confirms the format.
 PASSPORT = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{1,2}\d{6,8}(?![A-Za-z0-9])")
 
+# A mobile number with letters typed into it. "01544-props221" reached the
+# model untouched because every pattern above wants a clean run of digits and
+# stops at the first letter.
+#
+# Four things keep this off reference codes, which is the whole difficulty:
+# it must open with a real mobile prefix (01[3-9]), end on a digit, hold at
+# least one letter, and carry 8 to 13 digits in all - see _is_garbled. Order
+# numbers, tracking codes, promo codes and passports all fail the prefix;
+# "015 ta" fails the length; "01712345678er" fails the digit ending and is
+# left to NUMBER_RUN, which already hides it without swallowing the suffix.
+#
+# shortcut: a number mangled at its first four characters is still missed, and
+# so is one ending in a letter. Upgrade when a labelled set holds either.
+GARBLED_MOBILE = re.compile(r"(?<![0-9A-Za-z+])01[3-9][0-9A-Za-z.\-]{3,23}[0-9](?![0-9A-Za-z])")
+
+# A garbled value carries 11 digits at most, so 13 leaves room for a country
+# code; below 8 there is not enough of a number left to identify anyone.
+GARBLED_DIGITS = range(8, 14)
+
 WORD = re.compile(r"[0-9a-zA-Z\u0980-\u09FF]+")
 
 # Words that name the kind of number. Checked within 5 words either side.
@@ -240,7 +259,25 @@ def detect(message: str) -> list[Entity]:
                 if clues & _clues_near(nearby, match.start(), match.end(), BESIDE):
                     found.append(_spanning(reading, match, kind, 0.85))
 
+    # Read once over the untouched reading, not the joined one: the value has
+    # letters in it, so there is nothing to join, and every position still
+    # lines up with the original message. NUMBER, never PHONE - a garbled value
+    # is not a confirmed mobile number, and only [PHONE_n] may change a phone,
+    # so this reaches the customer's own yes instead of being acted on.
+    plain = digits_only(message)
+    for match in GARBLED_MOBILE.finditer(plain.text):
+        if _is_garbled(match.group()):
+            found.append(_spanning(plain, match, "NUMBER", 0.6))
+
     return _without_overlaps(found)
+
+
+def _is_garbled(value: str) -> bool:
+    """A mobile number with letters typed into it, rather than a code that
+    merely starts with digits."""
+    return any(character.isalpha() for character in value) and (
+        sum(character.isdigit() for character in value) in GARBLED_DIGITS
+    )
 
 
 def _spanning(normalised: Normalised, match: re.Match, kind: str, score: float) -> Entity:

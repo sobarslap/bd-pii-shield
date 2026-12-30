@@ -14,11 +14,12 @@ The AI model receives:
 The AI can ask for the customer's number to be changed. It cannot make the change, and it
 never learns the number. The server opens the envelope only after the customer says yes.
 
-**Status: working, and measured against a blind annotator.** 34 of 35 values hidden across
+**Status: working, and measured against a blind annotator.** 35 of 35 values hidden across
 all 200 collected messages, labelled by an annotator given the messages and nothing else —
-no README, no source, no other labels. 1 missed value, 0 false alarms. Still annotators, not
-people, and the detector was tuned by reading these same messages. See
-[Results](#results) for what that does and does not prove.
+no README, no source, no other labels. 0 missed, 0 false alarms. It scored 34 of 35 when
+the labels came back; the one miss it found is fixed, and the test that pins the fix is in
+the suite. Still annotators, not people, and the detector was tuned by reading these same
+messages. See [Results](#results) for what that does and does not prove.
 
 ---
 
@@ -256,15 +257,19 @@ uv run python evals/run.py evals/data/blind_annotator.jsonl
 | EMAIL | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
 | OTP | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
 | DOB | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
-| **Hidden at all** | **35** | **34** | — | **0.97** | — | **0.85 to 0.99** |
+| **Hidden at all** | **35** | **35** | — | **1.00** | — | **0.90 to 1.00** |
 
-All 200 messages scored: nothing dropped, nothing excluded. 1 missed value, 0 false alarms.
-By language, hidden at all: banglish 26/27, bangla 2/2, english 3/3, mixed 3/3.
+All 200 messages scored: nothing dropped, nothing excluded. 0 missed values, 0 false alarms.
+By language, hidden at all: banglish 27/27, bangla 2/2, english 3/3, mixed 3/3.
 
-`run.py` also prints a `NUMBER` row with 0 real and 1 found. That is not a false alarm: it
-is the third NID, hidden under the `NUMBER` type because the detector was not sure enough
-to call it an NID. It never reaches the model. Only the label on it is wrong, which is why
-the NID row reads 0.67 while the row that matters reads 0.97.
+**This table is the score after the fix below.** When the labels came back it read 34 of 35,
+with the PHONE row at 0.95. One miss, now closed.
+
+Two rows read below 1.00 and neither is a leak. `run.py` prints a `NUMBER` row with 0 real
+and 2 found, and the PHONE row reads 0.95 on the right-type column: those are the third NID
+and the garbled number, both hidden under the `NUMBER` type because the detector was not
+sure enough to name them. Neither reaches the model. Only the label is wrong, which is why
+the row that matters reads 1.00.
 
 **Why this annotator counts for more.** It was handed
 [`evals/data/blind_brief.md`](evals/data/blind_brief.md) and the bare 200 messages —
@@ -288,18 +293,43 @@ guessed: *"it identifies a bank branch, not a human — everyone banking at that
 it"*. That is not proof the calls are right. It is two annotators reaching the same place
 from different starting points, which is the most this project can honestly claim.
 
-**The one miss is real, and it is the interesting one.** Message 60 reads
-`agent number 01544-props221`. The blind annotator tagged it `PHONE` and said plainly that
-it did not know what the value was — *"it opens like a phone and then falls apart into
-letters"* — and that someone who knows the dataset should look. It is right on both counts:
-the string is a template placeholder that leaked into the collected messages, and the
-detector misses it because it needs a clean run of digits and gives up when letters
-intrude. A customer who fat-fingers a number into `01544-2a21109` gets the same silence.
-That is the first miss found by anyone other than the author.
+**The one miss it found, and the fix.** Message 60 reads `agent number 01544-props221`.
+The blind annotator tagged it `PHONE` and said plainly that it did not know what the value
+was — *"it opens like a phone and then falls apart into letters"* — and that someone who
+knows the dataset should look. It was right on both counts: the string is a template
+placeholder that leaked into the collected messages, and the detector missed it because
+every pattern wanted a clean run of digits and stopped at the first letter. A customer who
+fat-fingered a number into `01544-2a21109` got the same silence. It is the first miss found
+by anyone other than the author, and it was a real one.
 
-Annotator 2 did not find this, because it quietly rewrote the value into a clean phone
-number and labelled its own repair. `blind_brief.md` exists because of that, and now says
-*"Never change the message text... If a value looks mistyped, that* **is** *the data."*
+`GARBLED_MOBILE` in [`app/detect.py`](app/detect.py) now closes it. The hard part is not
+matching the value; it is not matching the twenty-odd reference codes sitting in the same
+200 messages. Four conditions do that, and all four are needed:
+
+| Condition | What it rejects |
+|---|---|
+| opens with a real mobile prefix, `01[3-9]` | `BZ99213`, `TRK-5567A1`, `PAY77231`, `8GH22KPL09`, `INV00231`, `CARE-99210`, `55POKL22`, `SAVE50`, `XZ-STORE`, `BR0229918` |
+| ends on a digit | `01712345678er` — a whole number with a Bangla case ending, left to the digit run so the token does not swallow the suffix |
+| holds at least one letter | every clean number, which the digit run already handles |
+| carries 8 to 13 digits | `015 ta ki valid`, and any code too short to identify a person |
+
+It is hidden as `NUMBER`, not `PHONE`, deliberately: a garbled value is not a confirmed
+mobile number, and `update_phone` accepts only `[PHONE_n]`. So it reaches the customer's own
+yes rather than being acted on. End to end, the model receives
+`agent number [NUMBER_1] vul dilam...` and the customer gets the original string back.
+
+Eleven of those reference codes are now parametrised regression tests in
+`tests/test_detect.py`, alongside the two garbled numbers and the suffix case. The fix moved
+the blind score from 34/35 to 35/35 and changed nothing else: 363 tests pass, 0 false alarms.
+
+Annotator 2 never found this, because it quietly rewrote the value into a clean phone number
+and labelled its own repair. `blind_brief.md` exists because of that, and now says *"Never
+change the message text... If a value looks mistyped, that* **is** *the data."*
+
+Two things the fix does **not** do. A number mangled in its first four characters still has
+no mobile prefix to match on, and one ending in a letter is still left to the digit run.
+Both are marked as a `shortcut` comment in the source, to be upgraded when a labelled set
+holds either.
 
 **What it still is not.** It is a language model reading text, not a Bangladeshi person who
 has used these wallets, and the detector was tuned by reading these same 200 messages. The
@@ -322,8 +352,9 @@ messages with 1 false alarm:
 uv run python evals/run.py evals/data/second_annotator.jsonl
 ```
 
-It is kept because the contrast is the point: the contaminated run looked *better* (1.00
-against 0.97) while hiding a real miss.
+It is kept because the contrast is the point: the contaminated run scored a clean 1.00 while
+hiding a real miss, and the blind run scored 0.97 by finding it. The lower number was the
+more useful one.
 
 #### The project's own labels
 
@@ -458,20 +489,22 @@ uv run python -m spacy download en_core_web_lg
 Then:
 
 ```powershell
-uv run python evals/compare_presidio.py evals/data/claude_labelled.jsonl
+uv run python evals/compare_presidio.py evals/data/blind_annotator.jsonl
 ```
+
+Scored against the blind annotator's labels, the same ones behind the headline:
 
 | System | Hidden | Recall | Precision | Missed | False alarms | Recall 95% range |
 |---|---|---|---|---|---|---|
-| ours | 32/32 | 1.00 | 0.97 | 0 | 0 | 0.89 to 1.00 |
-| presidio | 24/32 | 0.75 | 0.50 | 8 | 3 | 0.58 to 0.87 |
-| presidio + BD phone | 24/32 | 0.75 | 0.50 | 8 | 3 | 0.58 to 0.87 |
+| ours | 35/35 | 1.00 | 0.94 | 0 | 0 | 0.90 to 1.00 |
+| presidio | 24/35 | 0.69 | 0.50 | 11 | 3 | 0.52 to 0.81 |
+| presidio + BD phone | 24/35 | 0.69 | 0.50 | 11 | 3 | 0.52 to 0.81 |
 
 Hidden at all, by type:
 
 | Type | Real | ours | presidio | presidio + BD phone |
 |---|---|---|---|---|
-| PHONE | 20 | 1.00 | 1.00 | 1.00 |
+| PHONE | 21 | 1.00 | 0.95 | 0.95 |
 | NID | 3 | 1.00 | 0.67 | 0.67 |
 | CARD | 2 | 1.00 | 0.50 | 0.50 |
 | BANK | 2 | 1.00 | 0.00 | 0.00 |
@@ -479,12 +512,19 @@ Hidden at all, by type:
 | TIN | 1 | 1.00 | 0.00 | 0.00 |
 | BIRTH_REG | 1 | 1.00 | 1.00 | 1.00 |
 | EMAIL | 1 | 1.00 | 0.00 | 0.00 |
+| DOB | 1 | 1.00 | 0.00 | 0.00 |
+| OTP | 1 | 1.00 | 0.00 | 0.00 |
+
+Our precision reads 0.94, not 1.00, and that is the honest cost of hiding when unsure: the
+third NID and the garbled number are both hidden as `NUMBER`, so they count as the right
+call with the wrong name. Presidio misses the garbled number too — its PHONE row is the one
+place it is otherwise near-perfect.
 
 **The custom phone recognizer turned out to be worthless, and that corrects an earlier
 claim in this file.** On Claude's synthetic messages, adding a Bangladeshi phone recognizer
 lifted Presidio from 40/47 to 43/47, and this README reported that as a finding. On 200
-messages written by people, it changes nothing: both columns are 24/32, because stock
-Presidio already finds all 20 phone numbers — **including the two written in Bangla digits**
+messages written by people, it changes nothing: both columns are 24/35, because stock
+Presidio already finds 20 of the 21 phone numbers — **including the two written in Bangla digits**
 (`০১৯১১২২৩৩৪৪`). Its phone recognizer normalises Unicode digits on its own. The earlier gain
 was measuring a quirk of Claude's own test data, which is the second time self-written data
 has produced a confident wrong answer here.
@@ -713,17 +753,18 @@ Honest list. Each of these is a real gap, not a hypothetical.
   this way, then re-scored on the set that found them. A second annotator fixes the
   *labels*, not this: the messages themselves were read in full during development, so the
   score is still fitted to them. Each fix is defensible on its own terms — a mistyped TIN is
-  still a TIN — but 34/35 on a development set is not a test result. See the sealed runner.
+  still a TIN — but 35/35 on a development set is not a test result, and the sixth fix was
+  the garbled number above: found on this set, fixed, and re-scored on the same set. See
+  the sealed runner.
 - **Bangla script is thinly covered.** Of 200 messages only 21 are Bangla-only and 9 mixed,
-  and just 2 of the 34 hidden values sit in a Bangla-script message. The per-language row
+  and just 2 of the 35 hidden values sit in a Bangla-script message. The per-language row
   for Bangla reads 1.00 on a sample of two, with a 95% range of 0.34 to 1.00. That is not a
   measurement, and Bangla-digit handling is a core claim of this project.
-- **A value with letters inside it is missed.** `agent number 01544-props221` is not
-  hidden: the detector needs a clean run of digits and stops when letters intrude, so a
-  number typed as `01544-2a21109` would go to the model untouched. This is the only miss the
-  blind annotator found, and the only one anyone but the author has found. It is not fixed:
-  loosening the digit run would pull in every order reference in the set, and that trade has
-  not been measured yet.
+- **A number mangled at its very start is still missed.** `GARBLED_MOBILE` closed the case
+  the blind annotator found, but it has to open on a real mobile prefix to tell a typo from
+  an order reference. So `0x544-221109` has nothing to match on, and a value ending in a
+  letter is left to the digit run. Both are marked `shortcut` in `app/detect.py`. The rule
+  also only knows mobile prefixes: a garbled landline or short code is not covered.
 - **Whether a routing number should be hidden is still the owner's call.** The project
   leaves it visible. The blind annotator agrees, with a reason — a branch is not a person —
   and annotator 2 disagrees. Two against one is not a settled question, and `run.py` has no
@@ -779,7 +820,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-346 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+363 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model
