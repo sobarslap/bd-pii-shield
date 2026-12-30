@@ -14,9 +14,10 @@ The AI model receives:
 The AI can ask for the customer's number to be changed. It cannot make the change, and it
 never learns the number. The server opens the envelope only after the customer says yes.
 
-**Status: working, but not yet measured.** The detector has never been scored against a
-labelled set, so there is no honest claim to make about how much it catches. See
-[Results](#results).
+**Status: working, and measured against a second annotator.** 33 of 33 values hidden across
+199 collected messages labelled by someone other than the detector's author, 0 missed, 1
+false alarm. Two annotators, not two people — and the detector was tuned by reading these
+same messages. See [Results](#results) for what that does and does not prove.
 
 ---
 
@@ -234,10 +235,13 @@ when it did not need to be.
 ### Detection scores
 
 Measured on 200 support messages written by the project's owner and their friends, with
-invented numbers. Every figure here comes from `evals/run.py` and can be rerun:
+invented numbers. Every figure here comes from `evals/run.py` and can be rerun.
+
+The headline number is scored against **a second annotator's labels**, not the project's
+own:
 
 ```powershell
-uv run python evals/run.py evals/data/claude_labelled.jsonl
+uv run python evals/run.py evals/data/second_annotator.jsonl
 ```
 
 | Type | Real | Found | Precision | Recall | Right type | Recall 95% range |
@@ -251,19 +255,59 @@ uv run python evals/run.py evals/data/claude_labelled.jsonl
 | BIRTH_REG | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
 | EMAIL | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
 | OTP | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
-| DOB | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
-| **Hidden at all** | **34** | **34** | — | **1.00** | — | **0.90 to 1.00** |
+| DOB | 0 | 1 | 0.00 | — | — | — |
+| **Hidden at all** | **33** | **33** | — | **1.00** | — | **0.90 to 1.00** |
 
-0 missed values. 0 false alarms, across 167 messages that hold no personal data. By
-language, hidden at all: banglish 26/26, bangla 2/2, english 3/3, mixed 3/3.
+199 messages. 0 missed values, 1 false alarm. By language, hidden at all: banglish 25/25,
+bangla 2/2, english 3/3, mixed 3/3. The NID row recovers to 1.00 on the row above it: the
+third NID *is* hidden, as `NUMBER`, so it never reaches the model — it is only the type
+name that is wrong.
 
-**The labels are Claude's, and Claude wrote the detector.** That is the one thing to know
-before quoting any of the above. Where the labeller failed to notice something is an
-identifier, it is absent from the labels *and* the detector will not find it, so it is never
-counted as a miss. Recall is inflated by an amount that cannot be measured from inside. The
-three bugs below were also found this way and then re-scored on the same labels, which is
-fitting to the test. The messages themselves are independent — real people wrote them, which
-is exactly why they found bugs the synthetic set never could — but the labels are not.
+**What the second annotator is, and is not.** A different annotator labelled the same 200
+messages without being shown `app/detect.py`. Its spans agree with this project's own on
+33 of 34. That is a far better test than marking one's own homework, and it is the number
+to quote. But it is **not** a human answer key, and two things keep it short of one:
+
+- Its notes quote this project's conclusions back at it — *"matches your 'probably
+  permanent' conclusion"*, *"your stated non-goals"*. Whoever ran it had this README open.
+  So the agreement partly measures shared input, not two minds arriving separately.
+- It is a language model reading text, not a Bangladeshi person who has used these wallets.
+
+Both label files, the conversion script and the annotator's own notes are in `evals/data/`,
+so the comparison can be redone rather than taken on trust.
+
+**One of its messages was rewritten, and is excluded.** Message 60 in `raw.txt` reads
+`agent number 01544-props221` — a value garbled past being any identifier, and deliberately
+so. The annotator's copy reads `01544-221109`, a clean phone number, and it labelled that.
+A label written against altered text scores nothing, so the whole message is dropped by
+[`evals/data/build_second_annotator.py`](evals/data/build_second_annotator.py), which
+prints every exclusion rather than making it quietly.
+
+**The two disagreements that remain are about scope, not detection.** Neither is a bug:
+
+| Value | The annotator | This project | If the annotator is right |
+|---|---|---|---|
+| `dob 1998-07-12` | a date — leave it visible | personal — hide it | the 1 false alarm above |
+| `routing number 090260325` | personal — hide it | names a branch, not a person | a leak, and recall is 33/34 |
+
+The routing number is the one span `run.py` cannot score at all, because the project has no
+`ROUTING` type. Adding one is a scope decision, so it is excluded and counted rather than
+waved through. Where two annotators disagree on a judgement call, the disagreement is the
+result.
+
+#### The project's own labels
+
+The same 200 messages, labelled by Claude, are kept for comparison:
+
+```powershell
+uv run python evals/run.py evals/data/claude_labelled.jsonl
+```
+
+34 of 34 hidden, 0 missed, 0 false alarms across 167 clean messages. **Claude wrote those
+labels and Claude wrote the detector**, so that figure can only ever come out near perfect:
+where the labeller failed to notice something is an identifier, it is absent from the labels
+*and* invisible to the detector, so it is never counted as a miss. It is reported here for
+the comparison, not as evidence.
 
 **How much that matters is itself measured**, rather than left as a worry:
 
@@ -276,7 +320,7 @@ uv run python evals/check_labels.py evals/data/claude_labelled.jsonl
 | Messages labelled as holding nothing | 167 |
 | Of those, containing a run of 10+ digits | **0** |
 | Containing a passport shape, a whole date, or any `@` | **0** |
-| Presidio, an unrelated annotator, finds something in | **1** (the routing number, below) |
+| Presidio, an unrelated annotator, finds something in | **1** (the routing number, above) |
 
 The first rows are arithmetic, not opinion. Every long-form type lives in a run of ten or
 more digits, a passport shape, a whole date, or an address with an `@`. None of those
@@ -289,18 +333,11 @@ figure.
 counting it: a four-to-eight digit code is the same shape as a price, a year and a reference
 number, so no scan separates them. Those 21 runs are listed and read by eye instead.
 
-What it does not cover: whether the 34 labelled values got the right *type*, and the
-judgement calls. Presidio's one disagreement is `routing number 090260325`, labelled as not
-personal here on the grounds that it identifies a bank branch rather than a person. Twenty
-one runs of four to nine digits also sit in the clean messages — prices, years, order and
-reference codes, a one-time code — and no mechanical shape separates those from a mistyped
-TIN. Those are judged, and the judgement is one person's.
-
-**What is still missing is a second human.** `evals/data/dev.jsonl` is the file for that,
-labelled with the helper below; it holds 1 of 200 so far. The helper's suggestions come from
-its own crude pattern, never from `app/detect.py` — if the detector picked what you were
-asked about, anything it cannot see would never be offered for labelling, and recall would
-read 100% by construction.
+**What is still missing is a human.** Two language models agreeing is not two people
+agreeing, and both read the same README. `evals/data/dev.jsonl` is the file for a person's
+labels; it holds 1 of 200 so far. The helper's suggestions come from its own crude pattern,
+never from `app/detect.py` — if the detector picked what you were asked about, anything it
+cannot see would never be offered for labelling, and recall would read 100% by construction.
 
 ```powershell
 uv run python evals/label.py evals/data/raw.txt evals/data/dev.jsonl
@@ -310,8 +347,9 @@ Hand [evals/data/LABELLING_BRIEF.md](evals/data/LABELLING_BRIEF.md) to whoever d
 explains the ten types in plain words, says to read neither this README nor the existing
 labels first, and lists the five calls that have no obvious answer — a number the writer
 calls their NID that is the wrong length, a bank routing number, a quoted one-time code, a
-bare birth year, the last four digits of a card. Where two labellers disagree on those, the
-disagreement is a result in itself.
+bare birth year, the last four digits of a card. Two of those five are exactly where the
+second annotator and this project already disagree, which is a fair sign the brief is
+pointing at the right places.
 
 Format and rules: [evals/data/README.md](evals/data/README.md). `evals/run.py` writes every
 miss and every false alarm to `evals/results/`, so the failures can be read rather than
@@ -629,19 +667,25 @@ should read it as one. Masking lowers risk; it does not make a service lawful.
 
 Honest list. Each of these is a real gap, not a hypothetical.
 
-- **Nobody but Claude has marked a message yet.** The 200 messages were written by people,
-  which is why they found three real leaks. But Claude labelled them, and Claude wrote the
-  detector, so recall is inflated by an amount that cannot be measured from inside.
-  `evals/check_labels.py` puts a floor under this — no message labelled clean contains a
-  long digit run, a passport shape or an `@`, so no long-form value is being walked past —
-  but a floor is not a measurement. 1 of 200 is labelled by a human.
-- **The detector was tuned against those same labels.** Three bugs were found and fixed, then
-  re-scored on the labels that found them. Fitting to the test. Each fix is defensible on
-  its own terms — a mistyped TIN is still a TIN — but 32/32 is not a result.
+- **No human has marked a message yet.** A second annotator has, which is why the headline
+  number is no longer self-marked — but it is another language model, and its own notes
+  quote this README back at it, so it was not working blind. Two models that read the same
+  document are not two independent readers. `evals/check_labels.py` puts a floor under the
+  older self-labelled set — no message labelled clean contains a long digit run, a passport
+  shape or an `@` — but a floor is not a measurement. 1 of 200 is labelled by a person.
+- **The detector was tuned by reading these same messages.** Five bugs were found and fixed
+  this way, then re-scored on the set that found them. A second annotator fixes the
+  *labels*, not this: the messages themselves were read in full during development, so the
+  score is still fitted to them. Each fix is defensible on its own terms — a mistyped TIN is
+  still a TIN — but 33/33 on a development set is not a test result. See the sealed runner.
 - **Bangla script is thinly covered.** Of 200 messages only 21 are Bangla-only and 9 mixed,
-  and just 2 of the 32 hidden values sit in a Bangla-script message. The per-language row
+  and just 2 of the 33 hidden values sit in a Bangla-script message. The per-language row
   for Bangla reads 1.00 on a sample of two, with a 95% range of 0.34 to 1.00. That is not a
   measurement, and Bangla-digit handling is a core claim of this project.
+- **Whether a routing number and a date of birth should be hidden is unsettled.** The two
+  annotators disagree on exactly these, in opposite directions. The project hides the date
+  of birth and leaves the routing number visible; if the second annotator is right about
+  the latter, recall is 33 of 34, not 33 of 33.
 - **A short code with no naming word beside it is still invisible.** `OTP` and `DOB` are
   types now, but both need their word within two: a bare `882211` with nothing around it
   reads as a price or a reference, and hiding every four-digit number would bury the
@@ -693,7 +737,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-341 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+346 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model
