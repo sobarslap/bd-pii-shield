@@ -14,13 +14,13 @@ The AI model receives:
 The AI can ask for the customer's number to be changed. It cannot make the change, and it
 never learns the number. The server opens the envelope only after the customer says yes.
 
-**Status: working, and measured against a blind annotator.** 35 of 35 values hidden across
-all 200 collected messages, labelled by an annotator given the messages and nothing else —
-no README, no source, no other labels. 0 missed. The 3 false alarms are all real names: the
-annotator was asked not to label names, the detector now hides them anyway, so correct
-catches are counted against it. It scored 34 of 35 when the labels came back; the one miss
-it found is fixed, and the test that pins the fix is in the suite. Still annotators, not people, and the detector was tuned by reading these same
-messages. See [Results](#results) for what that does and does not prove.
+**Status: working, and measured against a blind annotator.** The annotator is a separate AI
+model that was given 200 invented messages and nothing else: no README, no source, no other
+labels. The detector hid 34 of its 35 values. The one miss is fixed, with a test that pins
+it, so the same set now reads 35 of 35. The 3 false alarms are all made-up person names,
+which the annotator was asked not to label and the detector now hides anyway. No person has
+checked these labels, and the detector was tuned by reading these same messages.
+See [Results](#results) for what that does and does not prove.
 
 ---
 
@@ -227,12 +227,13 @@ asks for exactly that.
 hidden at all.** Version 1 left names alone, arguing that catching Bangladeshi names well
 needs a model and a labelled set. Searching the 200 collected messages showed that argument
 was covering a real leak: three names in two messages, both a customer saying the name on
-their own NID was wrong, all three sent to the model in the clear.
+their own NID was wrong, all three sent to the model in the clear. The names are invented,
+like everything else in the set; the gap they exposed was real.
 
 So a run of capitalised words is now hidden when the message also carries a name cue word —
 `naam`, `nam`, `name`, `নাম`. Two gates keep it off brands and greetings: the cue word must be
 somewhere in the message, and the run must not open a sentence. Across all 200 messages the
-only mid-sentence capitalised words are the three real names, so capitalisation carries real
+only mid-sentence capitalised words are those three names, so capitalisation carries real
 signal here — but one capitalised `Bkash` behind a cue word would be a false alarm, which is
 what the stopword list is for. A name is typed as `NAME` and scored 0.6, and `NAME` is on no
 tool's field list, so it is hidden and never acted on.
@@ -278,7 +279,7 @@ uv run python evals/run.py evals/data/blind_annotator.jsonl
 | **Hidden at all** | **35** | **35** | — | **1.00** | — | **0.90 to 1.00** |
 
 All 200 messages scored: nothing dropped, nothing excluded. 0 missed values, and 3 false
-alarms that are all real names.
+alarms that are all person names, invented like the rest of the set.
 By language, hidden at all: banglish 27/27, bangla 2/2, english 3/3, mixed 3/3.
 
 **This table is the score after the fix below.** When the labels came back it read 34 of 35,
@@ -288,7 +289,7 @@ Three rows read below 1.00 and none is a leak. `run.py` prints a `NUMBER` row wi
 2 found, and the PHONE row reads 0.95 on the right-type column: those are the third NID and
 the garbled number, both hidden under the `NUMBER` type because the detector was not sure
 enough to name them. The `NAME` row shows 0 real and 3 found for a different reason — those
-three are real names, and the annotator was asked not to label names, so the label file holds
+three are person names, and the annotator was asked not to label names, so the label file holds
 no NAME spans to match them against. None of the five reaches the model. Only the label is
 wrong, which is why the row that matters reads 1.00.
 
@@ -330,7 +331,7 @@ Two things the reading found and deliberately did not label:
 
 | Message | Value | Why not |
 |---|---|---|
-| `dev-144` | `মিরপুর ১০` | A place, not a person. Real personal data, **not hidden**, and the first hard evidence for the address limit below rather than a disclaimer about it. |
+| `dev-144` | `মিরপুর ১০` | A place, not a person. The kind of value that would be personal data in a real message, **not hidden**, and the first hard evidence for the address limit below rather than a disclaimer about it. |
 | `dev-056` | `r12shuvo@gmail` | A given name inside an email address, already hidden whole as `EMAIL`. Labelling the name inside it would score one value twice. |
 
 **Why this annotator counts for more.** It was handed
@@ -915,8 +916,8 @@ unverified on GitHub**: 386 tests and `ruff check .` pass on the machine, which 
 claim than CI passing.
 
 The cause is on GitHub's side, not in this repository — an open incident from
-2026-12-30, *"Run start delays for self-hosted and larger runners"*. The obvious suspect for
-a private repository, a spent monthly Actions allowance, was checked and ruled out: 44 of
-2000 free minutes used this month. Worth recording because a queued run, an exhausted
+2026-12-30, *"Run start delays for self-hosted and larger runners"*. The repository was
+private when this started, so a spent monthly Actions allowance was the obvious suspect; it
+was checked and ruled out, with 44 of 2000 free minutes used that month. Worth recording because a queued run, an exhausted
 allowance and a broken workflow all look identical from the outside, and only one of them is
 something to fix here.
