@@ -908,10 +908,14 @@ GitHub Actions runs two jobs on every push, side by side:
   `/demo/mask` really hides a number inside the container, and checks it is not running as
   root. Nothing is pushed to a registry.
 
-**A run is not proof until it finishes, and the last verified green run is `bfc4d1c`.** This
-is a private repository, and a private repository's Actions minutes are capped, so once the
-monthly allowance is spent a push sits queued instead of failing — which looks identical to a
-runner backlog. At the time of writing the run for `e41476a` has been queued for about ten
-minutes with neither job started, so the two commits after `bfc4d1c` are **green locally and
-unverified on GitHub**: 383 tests and `ruff check .` pass on the machine, which is a smaller
-claim than CI passing. The repository's Actions tab shows which run is current.
+**A run is not proof until it finishes, and the last verified green run is `bfc4d1c`.** The
+runs after it are queued and have not started, so those commits are **green locally and
+unverified on GitHub**: 385 tests and `ruff check .` pass on the machine, which is a smaller
+claim than CI passing.
+
+The cause is on GitHub's side, not in this repository — an open incident from
+2026-12-30, *"Run start delays for self-hosted and larger runners"*. The obvious suspect for
+a private repository, a spent monthly Actions allowance, was checked and ruled out: 44 of
+2000 free minutes used this month. Worth recording because a queued run, an exhausted
+allowance and a broken workflow all look identical from the outside, and only one of them is
+something to fix here.
