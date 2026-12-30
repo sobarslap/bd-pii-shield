@@ -128,3 +128,16 @@ def test_the_wallet_refuses_a_customer_it_does_not_know(tmp_path):
 
     with pytest.raises(UnknownUser):
         wallet.set_phone("nobody", PHONE)
+
+
+def test_a_name_token_may_not_be_used_as_a_phone(shield):
+    """Names are hidden now, so a NAME token exists where it did not before.
+    update_phone's field list accepts only PHONE, so the new type is refused
+    without the list needing to name it."""
+    vault, wallet = shield
+    mask("nid te naam Md Karim Hossain", "chat-1", vault, "u1")
+
+    result = call(shield, {"new_phone": "[NAME_1]"})
+
+    assert result.status == "refused"
+    assert wallet.phone_of("u1") == OLD_PHONE

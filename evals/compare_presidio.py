@@ -43,9 +43,10 @@ AS_OURS = {
     "US_ITIN": "TIN",
 }
 
-# What Presidio is asked to look for. Leaving PERSON, LOCATION and DATE_TIME out
-# is deliberate: we do not look for those, so counting them against it would be
-# rigging the result.
+# What Presidio is asked to look for: the types the annotator was asked to
+# label. Leaving LOCATION and DATE_TIME out is deliberate, because neither the
+# labels nor we cover them. PERSON is left out too, and that one now costs us
+# rather than Presidio - see the note printed at the end of the report.
 LOOK_FOR = list(AS_OURS)
 
 # A Bangladeshi mobile number, in Latin and in Bangla digits. Both are given to
@@ -163,8 +164,11 @@ def report(results: dict[str, dict], messages: int) -> str:
         "half hidden is still not leaked. Precision counts a report as right only if",
         "it overlaps a labelled value and gives it the same name.",
         "",
-        "Presidio was asked only for the types we also look for, so it is not marked",
-        "down for the names, places and dates it finds and we do not.",
+        "Presidio was asked only for the types the annotator labelled, so it is",
+        "not marked down for places and dates it finds and we do not. Names cut the",
+        "other way: we look for them now, Presidio was not asked to, and the labels",
+        "hold none - so our three name detections count against us as false alarms",
+        "and any of its own would not. That asymmetry favours Presidio, not us.",
     ]
     return "\n".join(lines)
 

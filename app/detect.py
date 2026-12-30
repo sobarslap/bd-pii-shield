@@ -1,7 +1,8 @@
 """Finds Bangladeshi personal data in a message.
 
-Version 1 finds numbers and emails. Names and addresses are not found, because
-they need a language model rather than a pattern.
+Version 1 finds numbers, emails, and a name the customer spells out behind a
+cue word. A bare name still needs a language model rather than a pattern, and
+addresses are not found at all.
 
 Several of these numbers share a length, so a pattern alone cannot tell them
 apart: a 17-digit NID and a birth registration number look identical, and a bare
@@ -66,6 +67,39 @@ GARBLED_MOBILE = re.compile(r"(?<![0-9A-Za-z+])01[3-9][0-9A-Za-z.\-]{3,23}[0-9](
 # A garbled value carries 11 digits at most, so 13 leaves room for a country
 # code; below 8 there is not enough of a number left to identify anyone.
 GARBLED_DIGITS = range(8, 14)
+
+# A name the customer spells out. Version 1 left names alone, on the grounds
+# that a pattern cannot find them. A search of the 200 collected messages
+# proved that wrong for the case that matters most: three names in two
+# messages, both a customer saying the name on their own NID is wrong, and all
+# three went to the model in the clear.
+#
+# Two things keep this off brands, cities and greetings, which is the whole
+# difficulty. The message must carry a name cue word, and the value must be a
+# run of capitalised words that does not open a sentence. Across the 200
+# collected messages the only mid-sentence capitalised words are the three real
+# names, so capitalisation carries real signal here - but only behind the cue
+# gate, because a single capitalised "Bkash" would otherwise be a false alarm.
+#
+# shortcut: a name opening a message or sentence is missed, because every
+# sentence opens with a capital, and so is a name written in Bangla letters.
+# Upgrade when a labelled set holds either.
+NAME_CUES = {"nam", "naam", "name", "names", "naame", "নাম", "নামে", "নামের", "নামটা"}
+
+# Up to six capitalised words. A full stop may sit inside the run, for "Md.
+# Karim", but never at its end, so a sentence's own stop stays out of the value.
+# Six, not four: a shorter cap split "My Name Is Karim Ahmed" across two runs,
+# and the same person then got two different tokens.
+NAME_RUN = re.compile(r"[A-Z][a-z]+(?:\.?\s[A-Z][a-z]+){0,5}")
+
+# Capitalised words that are not people. Only the ones leading a run are
+# dropped, so "My Name Is Karim" still gives up Karim.
+NAME_STOPWORDS = {
+    "my", "the", "is", "no", "dear", "hello", "hi", "please", "thanks", "thank",
+    "sorry", "help", "sir", "madam", "vai", "bhai", "apu", "apa", "name", "names",
+    "nam", "naam", "bkash", "nagad", "rocket", "upay", "bank", "account", "app",
+    "dhaka", "chittagong", "sylhet", "customer", "care", "agent", "number",
+}
 
 WORD = re.compile(r"[0-9a-zA-Z\u0980-\u09FF]+")
 
@@ -208,8 +242,8 @@ class Words:
 @dataclass(frozen=True)
 class Entity:
     type: str
-    """PHONE, NID, BIRTH_REG, TIN, BANK, CARD, PASSPORT, EMAIL, OTP, DOB, or
-    NUMBER when we cannot tell what it is."""
+    """PHONE, NID, BIRTH_REG, TIN, BANK, CARD, PASSPORT, EMAIL, OTP, DOB, NAME,
+    or NUMBER when we cannot tell what it is."""
     start: int
     """Where it sits in the original message."""
     end: int
@@ -269,7 +303,33 @@ def detect(message: str) -> list[Entity]:
         if _is_garbled(match.group()):
             found.append(_spanning(plain, match, "NUMBER", 0.6))
 
+    # Names are read off the raw message. They hold no digits, so the readings
+    # above would only move their positions about. The cue gate is checked once
+    # for the whole message, not per name: in "naam vul ache, Karim er jaygay
+    # Korim" the cue sits four words from the first name and six from the
+    # second, so a nearby-words test would have missed both.
+    if NAME_CUES & {word.lower() for word in WORD.findall(message)}:
+        for match in NAME_RUN.finditer(message):
+            where = _name_in(message, match)
+            if where is not None:
+                start, end = where
+                # 0.6, not 0.9. A capitalised word behind a cue word is a good
+                # guess, not a confirmed name, and NAME is on no tool's field
+                # list, so it is hidden and never acted on.
+                found.append(Entity("NAME", start, end, message[start:end], 0.6))
+
     return _without_overlaps(found)
+
+
+def _name_in(message: str, match: re.Match) -> tuple[int, int] | None:
+    """Where the name sits inside a run of capitalised words, or None."""
+    before = message[: match.start()].rstrip()
+    if not before or before[-1] in ".!?":
+        return None
+    for word in re.finditer(r"[A-Z][a-z]+", match.group()):
+        if word.group().lower() not in NAME_STOPWORDS:
+            return match.start() + word.start(), match.end()
+    return None
 
 
 def _is_garbled(value: str) -> bool:

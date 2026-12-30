@@ -397,3 +397,89 @@ def test_the_garbled_value_is_hidden_as_a_number_so_it_cannot_change_a_phone():
     from app.detect import detect as scan
 
     assert all(e.type != "PHONE" for e in scan("agent number 01544-props221 vul dilam"))
+
+
+# --- a name the customer spells out -----------------------------------------
+# Version 1 said names were out of scope. A search of the 200 collected
+# messages found three real names in two of them, both about the name on the
+# customer's own NID, and all three went to the model in the clear. That is a
+# leak, not a design decision, so cue-gated names are now hidden.
+#
+# These values are invented; only the shape is taken from the real messages.
+
+def test_a_name_after_a_bangla_cue_word_is_hidden():
+    found = detect("nid te naam Md Karim Hossain kintu wallet e onno")
+    assert [e.type for e in found] == ["NAME"]
+    assert found[0].value == "Md Karim Hossain"
+
+
+def test_two_names_in_a_correction_are_both_hidden():
+    """The real shape of message 93: a customer saying which name is wrong."""
+    found = detect("account e naam vul ache, Karim er jaygay Korim")
+    assert [e.type for e in found] == ["NAME", "NAME"]
+    assert [e.value for e in found] == ["Karim", "Korim"]
+
+
+def test_a_name_after_an_english_cue_word_is_hidden():
+    found = detect("hello, my name is Karim Ahmed and my account is locked")
+    assert [e.value for e in found if e.type == "NAME"] == ["Karim Ahmed"]
+
+
+def test_a_name_after_the_bangla_word_is_hidden():
+    assert "NAME" in types_found("আমার নাম Karim Ahmed, account bondho")
+
+
+def test_a_capitalised_word_with_no_name_cue_is_left_alone():
+    """The cue gate is the whole safety margin. Without it every capitalised
+    brand, city and greeting in a Banglish message becomes a false alarm."""
+    assert "NAME" not in types_found("Bkash theke Nagad e taka pathate parchi na")
+
+
+def test_an_all_capitals_word_is_not_read_as_a_name():
+    """NID, OTP, BRAC and TRK are not people, and a name cue can sit beside
+    them: "naam" and "NID" appear together constantly."""
+    assert "NAME" not in types_found("NID te naam thik ache kintu BRAC bank bolche na")
+
+
+def test_a_sentence_opening_capital_is_not_read_as_a_name():
+    """shortcut: a name at the very start of a message or sentence is missed,
+    because every sentence opens with a capital. Upgrade when a labelled set
+    holds one."""
+    assert "NAME" not in types_found("Naam change korte chai. Please help korun")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "amar naam change korte chai, form koi",
+        "naam vul hoye gese, thik korben kivabe",
+        "নাম পরিবর্তন করতে চাই",
+        "name update korar niyom ki",
+    ],
+)
+def test_a_cue_word_with_no_name_after_it_finds_nothing(text):
+    assert "NAME" not in types_found(text)
+
+
+def test_a_name_is_hidden_as_name_so_it_cannot_change_a_phone():
+    """NAME is not an approved field for any tool. A name reaching the wallet
+    would be a second leak on top of the first."""
+    found = detect("nid te naam Md Karim Hossain")
+    assert all(e.type != "PHONE" for e in found)
+
+
+def test_a_name_and_a_number_in_one_message_are_both_hidden():
+    found = detect("amar naam Karim Ahmed, number 01712345678 e otp ashe na")
+    assert sorted(e.type for e in found) == ["NAME", "PHONE"]
+
+
+def test_a_capitalised_brand_beside_a_name_cue_is_not_read_as_a_name():
+    """The cue gate alone is not enough: this message carries the cue AND a
+    capitalised brand. The stopword list is what keeps it from being hidden."""
+    assert "NAME" not in types_found("naam thik ache kintu Bkash app e problem")
+
+
+def test_a_name_is_taken_out_of_a_longer_capitalised_run():
+    assert [e.value for e in detect("naam: My Name Is Karim Ahmed") if e.type == "NAME"] == [
+        "Karim Ahmed"
+    ]

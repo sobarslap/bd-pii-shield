@@ -16,7 +16,9 @@ never learns the number. The server opens the envelope only after the customer s
 
 **Status: working, and measured against a blind annotator.** 35 of 35 values hidden across
 all 200 collected messages, labelled by an annotator given the messages and nothing else —
-no README, no source, no other labels. 0 missed, 0 false alarms. It scored 34 of 35 when
+no README, no source, no other labels. 0 missed. The 3 false alarms are all real names: the
+annotator was asked not to label names, the detector now hides them anyway, so correct
+catches are counted against it. It scored 34 of 35 when
 the labels came back; the one miss it found is fixed, and the test that pins the fix is in
 the suite. Still annotators, not people, and the detector was tuned by reading these same
 messages. See [Results](#results) for what that does and does not prove.
@@ -222,9 +224,25 @@ Of these, only `PHONE` may ever reach a tool. `app/policy.json` lists it and not
 so a card, an NID or a one-time code cannot be spent on an account change even if the model
 asks for exactly that.
 
-**Names and addresses are not hidden.** That was a decision, not an oversight: catching
-Bangladeshi names well needs a model and a labelled set, and a half-working name detector is
-worse than none, because it looks like protection. The demo page says so too.
+**A name is hidden only when the customer spells it out behind a cue word. Addresses are not
+hidden at all.** Version 1 left names alone, arguing that catching Bangladeshi names well
+needs a model and a labelled set. Searching the 200 collected messages showed that argument
+was covering a real leak: three names in two messages, both a customer saying the name on
+their own NID was wrong, all three sent to the model in the clear.
+
+So a run of capitalised words is now hidden when the message also carries a name cue word —
+`naam`, `nam`, `name`, `নাম`. Two gates keep it off brands and greetings: the cue word must be
+somewhere in the message, and the run must not open a sentence. Across all 200 messages the
+only mid-sentence capitalised words are the three real names, so capitalisation carries real
+signal here — but one capitalised `Bkash` behind a cue word would be a false alarm, which is
+what the stopword list is for. A name is typed as `NAME` and scored 0.6, and `NAME` is on no
+tool's field list, so it is hidden and never acted on.
+
+What it misses by construction: a name with no cue word in the message, a name opening a
+message or a sentence, and a name written in Bangla letters. Both `shortcut` comments in
+[`app/detect.py`](app/detect.py) say so. **Recall on names is unmeasured** — the blind
+annotator was asked not to label them, so there is no denominator. Addresses are untouched.
+The demo page still warns that names are not reliably hidden.
 
 When the detector is unsure, it hides. A number it cannot identify becomes `[NUMBER_1]`. That
 is the safe mistake, and it costs false alarms — an order number or a price can be hidden
@@ -257,19 +275,23 @@ uv run python evals/run.py evals/data/blind_annotator.jsonl
 | EMAIL | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
 | OTP | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
 | DOB | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
+| NAME | 0 | 3 | 0.00 | — | — | — |
 | **Hidden at all** | **35** | **35** | — | **1.00** | — | **0.90 to 1.00** |
 
-All 200 messages scored: nothing dropped, nothing excluded. 0 missed values, 0 false alarms.
+All 200 messages scored: nothing dropped, nothing excluded. 0 missed values, and 3 false
+alarms that are all real names.
 By language, hidden at all: banglish 27/27, bangla 2/2, english 3/3, mixed 3/3.
 
 **This table is the score after the fix below.** When the labels came back it read 34 of 35,
 with the PHONE row at 0.95. One miss, now closed.
 
-Two rows read below 1.00 and neither is a leak. `run.py` prints a `NUMBER` row with 0 real
-and 2 found, and the PHONE row reads 0.95 on the right-type column: those are the third NID
-and the garbled number, both hidden under the `NUMBER` type because the detector was not
-sure enough to name them. Neither reaches the model. Only the label is wrong, which is why
-the row that matters reads 1.00.
+Three rows read below 1.00 and none is a leak. `run.py` prints a `NUMBER` row with 0 real and
+2 found, and the PHONE row reads 0.95 on the right-type column: those are the third NID and
+the garbled number, both hidden under the `NUMBER` type because the detector was not sure
+enough to name them. The `NAME` row shows 0 real and 3 found for a different reason — those
+three are real names, and the annotator was asked not to label names, so the label file holds
+no NAME spans to match them against. None of the five reaches the model. Only the label is
+wrong, which is why the row that matters reads 1.00.
 
 **Why this annotator counts for more.** It was handed
 [`evals/data/blind_brief.md`](evals/data/blind_brief.md) and the bare 200 messages —
@@ -320,7 +342,7 @@ yes rather than being acted on. End to end, the model receives
 
 Eleven of those reference codes are now parametrised regression tests in
 `tests/test_detect.py`, alongside the two garbled numbers and the suffix case. The fix moved
-the blind score from 34/35 to 35/35 and changed nothing else: 363 tests pass, 0 false alarms.
+the blind score from 34/35 to 35/35 and changed nothing else: every other row held.
 
 Annotator 2 never found this, because it quietly rewrote the value into a clean phone number
 and labelled its own repair. `blind_brief.md` exists because of that, and now says *"Never
@@ -346,7 +368,7 @@ shared input rather than two minds arriving separately. It also rewrote message 
 is dropped by
 [`evals/data/build_second_annotator.py`](evals/data/build_second_annotator.py), and marked
 a routing number that `run.py` has no type for. Scored, it gives 33/33 hidden across 199
-messages with 1 false alarm:
+messages with 4 false alarms — the garbled number it rewrote, and the three names:
 
 ```powershell
 uv run python evals/run.py evals/data/second_annotator.jsonl
@@ -364,7 +386,9 @@ The same 200 messages, labelled by Claude, are kept for comparison:
 uv run python evals/run.py evals/data/claude_labelled.jsonl
 ```
 
-34 of 34 hidden, 0 missed, 0 false alarms across 167 clean messages. **Claude wrote those
+34 of 34 hidden, 0 missed, 4 false alarms across 167 clean messages — three names, plus the
+garbled number in `dev-060` that these labels never marked, because Claude missed it exactly
+as the detector did. **Claude wrote those
 labels and Claude wrote the detector**, so that figure can only ever come out near perfect:
 where the labeller failed to notice something is an identifier, it is absent from the labels
 *and* invisible to the detector, so it is never counted as a miss. It is reported here for
@@ -496,7 +520,7 @@ Scored against the blind annotator's labels, the same ones behind the headline:
 
 | System | Hidden | Recall | Precision | Missed | False alarms | Recall 95% range |
 |---|---|---|---|---|---|---|
-| ours | 35/35 | 1.00 | 0.94 | 0 | 0 | 0.90 to 1.00 |
+| ours | 35/35 | 1.00 | 0.87 | 0 | 3 | 0.90 to 1.00 |
 | presidio | 24/35 | 0.69 | 0.50 | 11 | 3 | 0.52 to 0.81 |
 | presidio + BD phone | 24/35 | 0.69 | 0.50 | 11 | 3 | 0.52 to 0.81 |
 
@@ -515,10 +539,12 @@ Hidden at all, by type:
 | DOB | 1 | 1.00 | 0.00 | 0.00 |
 | OTP | 1 | 1.00 | 0.00 | 0.00 |
 
-Our precision reads 0.94, not 1.00, and that is the honest cost of hiding when unsure: the
-third NID and the garbled number are both hidden as `NUMBER`, so they count as the right
-call with the wrong name. Presidio misses the garbled number too — its PHONE row is the one
-place it is otherwise near-perfect.
+Our precision reads 0.87, not 1.00, and that is the honest cost of hiding when unsure. Two
+parts of it are the third NID and the garbled number, both hidden as `NUMBER`, so they count
+as the right call with the wrong name. The other three are the names, and that comparison is
+tilted against us on purpose: Presidio was asked only for the types the annotator labelled,
+so names it would have found cost it nothing, while the three we do find cost us. Presidio
+misses the garbled number too — its PHONE row is the one place it is otherwise near-perfect.
 
 **The custom phone recognizer turned out to be worthless, and that corrects an earlier
 claim in this file.** On Claude's synthetic messages, adding a Bangladeshi phone recognizer
@@ -785,7 +811,9 @@ Honest list. Each of these is a real gap, not a hypothetical.
   base image, the Linux build, the non-root user and the health check — it went green on the
   first run, masking correctly inside the container as uid 65534 — but nobody has yet run it
   locally, mounted a volume, or restarted it with existing data in `/data`.
-- **Names and addresses pass straight through.** Deliberate. See above.
+- **A name without a cue word, and every address, passes straight through.** Names behind a
+  cue word are hidden; a bare name is not, and recall on names has no denominator because the
+  blind annotator was asked not to label them. See above.
 - **The customer is never verified, only the application is.** A token says which customer the
   calling app signed in, and this service takes its word for it. Stopping outsiders and
   stopping the model are both real; proving the customer is who they say is not done here,
@@ -820,7 +848,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-363 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+379 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model
