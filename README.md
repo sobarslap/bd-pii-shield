@@ -14,10 +14,11 @@ The AI model receives:
 The AI can ask for the customer's number to be changed. It cannot make the change, and it
 never learns the number. The server opens the envelope only after the customer says yes.
 
-**Status: working, and measured against a second annotator.** 33 of 33 values hidden across
-199 collected messages labelled by someone other than the detector's author, 0 missed, 1
-false alarm. Two annotators, not two people — and the detector was tuned by reading these
-same messages. See [Results](#results) for what that does and does not prove.
+**Status: working, and measured against a blind annotator.** 34 of 35 values hidden across
+all 200 collected messages, labelled by an annotator given the messages and nothing else —
+no README, no source, no other labels. 1 missed value, 0 false alarms. Still annotators, not
+people, and the detector was tuned by reading these same messages. See
+[Results](#results) for what that does and does not prove.
 
 ---
 
@@ -237,16 +238,15 @@ when it did not need to be.
 Measured on 200 support messages written by the project's owner and their friends, with
 invented numbers. Every figure here comes from `evals/run.py` and can be rerun.
 
-The headline number is scored against **a second annotator's labels**, not the project's
-own:
+The headline number is scored against **a blind annotator's labels**, not the project's own:
 
 ```powershell
-uv run python evals/run.py evals/data/second_annotator.jsonl
+uv run python evals/run.py evals/data/blind_annotator.jsonl
 ```
 
 | Type | Real | Found | Precision | Recall | Right type | Recall 95% range |
 |---|---|---|---|---|---|---|
-| PHONE | 20 | 20 | 1.00 | 1.00 | 1.00 | 0.84 to 1.00 |
+| PHONE | 21 | 20 | 1.00 | 0.95 | 0.95 | 0.77 to 0.99 |
 | NID | 3 | 2 | 1.00 | 0.67 | 0.67 | 0.21 to 0.94 |
 | CARD | 2 | 2 | 1.00 | 1.00 | 1.00 | 0.34 to 1.00 |
 | BANK | 2 | 2 | 1.00 | 1.00 | 1.00 | 0.34 to 1.00 |
@@ -255,45 +255,75 @@ uv run python evals/run.py evals/data/second_annotator.jsonl
 | BIRTH_REG | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
 | EMAIL | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
 | OTP | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
-| DOB | 0 | 1 | 0.00 | — | — | — |
-| **Hidden at all** | **33** | **33** | — | **1.00** | — | **0.90 to 1.00** |
+| DOB | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
+| **Hidden at all** | **35** | **34** | — | **0.97** | — | **0.85 to 0.99** |
 
-199 messages. 0 missed values, 1 false alarm. By language, hidden at all: banglish 25/25,
-bangla 2/2, english 3/3, mixed 3/3. The NID row recovers to 1.00 on the row above it: the
-third NID *is* hidden, as `NUMBER`, so it never reaches the model — it is only the type
-name that is wrong.
+All 200 messages scored: nothing dropped, nothing excluded. 1 missed value, 0 false alarms.
+By language, hidden at all: banglish 26/27, bangla 2/2, english 3/3, mixed 3/3.
 
-**What the second annotator is, and is not.** A different annotator labelled the same 200
-messages without being shown `app/detect.py`. Its spans agree with this project's own on
-33 of 34. That is a far better test than marking one's own homework, and it is the number
-to quote. But it is **not** a human answer key, and two things keep it short of one:
+`run.py` also prints a `NUMBER` row with 0 real and 1 found. That is not a false alarm: it
+is the third NID, hidden under the `NUMBER` type because the detector was not sure enough
+to call it an NID. It never reaches the model. Only the label on it is wrong, which is why
+the NID row reads 0.67 while the row that matters reads 0.97.
 
-- Its notes quote this project's conclusions back at it — *"matches your 'probably
-  permanent' conclusion"*, *"your stated non-goals"*. Whoever ran it had this README open.
-  So the agreement partly measures shared input, not two minds arriving separately.
-- It is a language model reading text, not a Bangladeshi person who has used these wallets.
+**Why this annotator counts for more.** It was handed
+[`evals/data/blind_brief.md`](evals/data/blind_brief.md) and the bare 200 messages —
+no README, no `app/detect.py`, no other labels, and no hint as to which calls were
+contentious. It then agreed with this project on 34 of 35 spans, having been told nothing
+about what this project thinks. The file it returned was checked before any number moved:
+200 rows, zero edits to the message text, zero invalid offsets, no invented types.
 
-Both label files, the conversion script and the annotator's own notes are in `evals/data/`,
-so the comparison can be redone rather than taken on trust.
+Two of its unprompted calls matter more than the agreement rate, because they settle
+judgements this project had flagged as open:
 
-**One of its messages was rewritten, and is excluded.** Message 60 in `raw.txt` reads
-`agent number 01544-props221` — a value garbled past being any identifier, and deliberately
-so. The annotator's copy reads `01544-221109`, a clean phone number, and it labelled that.
-A label written against altered text scores nothing, so the whole message is dropped by
-[`evals/data/build_second_annotator.py`](evals/data/build_second_annotator.py), which
-prints every exclusion rather than making it quietly.
-
-**The two disagreements that remain are about scope, not detection.** Neither is a bug:
-
-| Value | The annotator | This project | If the annotator is right |
+| Value | Blind annotator | This project | Annotator 2 |
 |---|---|---|---|
-| `dob 1998-07-12` | a date — leave it visible | personal — hide it | the 1 false alarm above |
-| `routing number 090260325` | personal — hide it | names a branch, not a person | a leak, and recall is 33/34 |
+| `dob 1998-07-12` | personal — hide it | hide it | a date — leave it |
+| `routing number 090260325` | names a branch, not a person | leave it | personal — hide it |
+| `card ending 0031` | last four only — leave it | leave it | leave it |
+| `dob wrong ache, 1995 er jaygay 1999` | a bare year — leave it | leave it | leave it |
 
-The routing number is the one span `run.py` cannot score at all, because the project has no
-`ROUTING` type. Adding one is a scope decision, so it is excluded and counted rather than
-waved through. Where two annotators disagree on a judgement call, the disagreement is the
-result.
+Both of annotator 2's disagreements went the other way here, with reasons given rather than
+guessed: *"it identifies a bank branch, not a human — everyone banking at that branch shares
+it"*. That is not proof the calls are right. It is two annotators reaching the same place
+from different starting points, which is the most this project can honestly claim.
+
+**The one miss is real, and it is the interesting one.** Message 60 reads
+`agent number 01544-props221`. The blind annotator tagged it `PHONE` and said plainly that
+it did not know what the value was — *"it opens like a phone and then falls apart into
+letters"* — and that someone who knows the dataset should look. It is right on both counts:
+the string is a template placeholder that leaked into the collected messages, and the
+detector misses it because it needs a clean run of digits and gives up when letters
+intrude. A customer who fat-fingers a number into `01544-2a21109` gets the same silence.
+That is the first miss found by anyone other than the author.
+
+Annotator 2 did not find this, because it quietly rewrote the value into a clean phone
+number and labelled its own repair. `blind_brief.md` exists because of that, and now says
+*"Never change the message text... If a value looks mistyped, that* **is** *the data."*
+
+**What it still is not.** It is a language model reading text, not a Bangladeshi person who
+has used these wallets, and the detector was tuned by reading these same 200 messages. The
+contamination is gone; the species is not. Both label files, the conversion script and the
+annotator's own notes are in `evals/data/`, so every comparison here can be redone rather
+than taken on trust.
+
+#### The second annotator, for comparison
+
+The same 200 messages were labelled earlier by an annotator that *had* been given this
+README. It agreed on 33 of 34 spans — but its notes quote this project's conclusions back
+at it (*"matches your 'probably permanent' conclusion"*), so that agreement partly measures
+shared input rather than two minds arriving separately. It also rewrote message 60, which
+is dropped by
+[`evals/data/build_second_annotator.py`](evals/data/build_second_annotator.py), and marked
+a routing number that `run.py` has no type for. Scored, it gives 33/33 hidden across 199
+messages with 1 false alarm:
+
+```powershell
+uv run python evals/run.py evals/data/second_annotator.jsonl
+```
+
+It is kept because the contrast is the point: the contaminated run looked *better* (1.00
+against 0.97) while hiding a real miss.
 
 #### The project's own labels
 
@@ -343,13 +373,18 @@ cannot see would never be offered for labelling, and recall would read 100% by c
 uv run python evals/label.py evals/data/raw.txt evals/data/dev.jsonl
 ```
 
-Hand [evals/data/LABELLING_BRIEF.md](evals/data/LABELLING_BRIEF.md) to whoever does it. It
-explains the ten types in plain words, says to read neither this README nor the existing
-labels first, and lists the five calls that have no obvious answer — a number the writer
-calls their NID that is the wrong length, a bank routing number, a quoted one-time code, a
-bare birth year, the last four digits of a card. Two of those five are exactly where the
-second annotator and this project already disagree, which is a fair sign the brief is
-pointing at the right places.
+Hand [evals/data/blind_brief.md](evals/data/blind_brief.md) and
+[evals/data/messages.txt](evals/data/messages.txt) to whoever does it, and nothing else. The
+brief gives the ten type names, the output format and the rule that the message text is
+never to be altered. It deliberately does **not** name the calls that have no obvious
+answer — a number the writer calls their NID that is the wrong length, a bank routing
+number, a quoted one-time code, a bare birth year, the last four digits of a card — because
+naming them tells the labeller where to look and what to find.
+
+That omission was tested. The blind annotator reached four of those five unprompted and
+wrote a reason for each, which is why its agreement means something.
+[evals/data/LABELLING_BRIEF.md](evals/data/LABELLING_BRIEF.md) is the older, chattier brief
+that does list them; it is kept only to show the difference.
 
 Format and rules: [evals/data/README.md](evals/data/README.md). `evals/run.py` writes every
 miss and every false alarm to `evals/results/`, so the failures can be read rather than
@@ -667,25 +702,32 @@ should read it as one. Masking lowers risk; it does not make a service lawful.
 
 Honest list. Each of these is a real gap, not a hypothetical.
 
-- **No human has marked a message yet.** A second annotator has, which is why the headline
-  number is no longer self-marked — but it is another language model, and its own notes
-  quote this README back at it, so it was not working blind. Two models that read the same
-  document are not two independent readers. `evals/check_labels.py` puts a floor under the
-  older self-labelled set — no message labelled clean contains a long digit run, a passport
-  shape or an `@` — but a floor is not a measurement. 1 of 200 is labelled by a person.
+- **No human has marked a message yet.** Two annotators have, the second of them working
+  blind, which is why the headline number is neither self-marked nor an echo of this README.
+  But both are language models reading text. Neither has stood at an agent's counter in
+  Dhaka, and neither can tell you which of these messages a real customer would never send.
+  `evals/check_labels.py` puts a floor under the older self-labelled set — no message
+  labelled clean contains a long digit run, a passport shape or an `@` — but a floor is not
+  a measurement. 1 of 200 is labelled by a person.
 - **The detector was tuned by reading these same messages.** Five bugs were found and fixed
   this way, then re-scored on the set that found them. A second annotator fixes the
   *labels*, not this: the messages themselves were read in full during development, so the
   score is still fitted to them. Each fix is defensible on its own terms — a mistyped TIN is
-  still a TIN — but 33/33 on a development set is not a test result. See the sealed runner.
+  still a TIN — but 34/35 on a development set is not a test result. See the sealed runner.
 - **Bangla script is thinly covered.** Of 200 messages only 21 are Bangla-only and 9 mixed,
-  and just 2 of the 33 hidden values sit in a Bangla-script message. The per-language row
+  and just 2 of the 34 hidden values sit in a Bangla-script message. The per-language row
   for Bangla reads 1.00 on a sample of two, with a 95% range of 0.34 to 1.00. That is not a
   measurement, and Bangla-digit handling is a core claim of this project.
-- **Whether a routing number and a date of birth should be hidden is unsettled.** The two
-  annotators disagree on exactly these, in opposite directions. The project hides the date
-  of birth and leaves the routing number visible; if the second annotator is right about
-  the latter, recall is 33 of 34, not 33 of 33.
+- **A value with letters inside it is missed.** `agent number 01544-props221` is not
+  hidden: the detector needs a clean run of digits and stops when letters intrude, so a
+  number typed as `01544-2a21109` would go to the model untouched. This is the only miss the
+  blind annotator found, and the only one anyone but the author has found. It is not fixed:
+  loosening the digit run would pull in every order reference in the set, and that trade has
+  not been measured yet.
+- **Whether a routing number should be hidden is still the owner's call.** The project
+  leaves it visible. The blind annotator agrees, with a reason — a branch is not a person —
+  and annotator 2 disagrees. Two against one is not a settled question, and `run.py` has no
+  `ROUTING` type to score it with either way.
 - **A short code with no naming word beside it is still invisible.** `OTP` and `DOB` are
   types now, but both need their word within two: a bare `882211` with nothing around it
   reads as a price or a reference, and hiding every four-digit number would bury the

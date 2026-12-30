@@ -1,8 +1,16 @@
-"""Converts a second annotator's label file into the format evals/run.py reads.
+"""Converts another annotator's label file into the format evals/run.py reads.
 
-    python evals/data/build_second_annotator.py
+    python evals/data/build_second_annotator.py                    # annotator 2
+    python evals/data/build_second_annotator.py <in.jsonl> <out.jsonl>
 
 READ THIS BEFORE QUOTING ANY NUMBER PRODUCED FROM THIS FILE.
+
+Two annotators have now labelled these 200 messages. Everything below describes
+annotator 2 (`second_annotator_raw.jsonl`). Annotator 3 was given only
+`blind_brief.md` and `messages.txt` - no README, no source, no other labels -
+and its file (`blind_annotator_raw.jsonl`) needs none of the three fixes below:
+no renamed types, no unscorable types, no altered text. It is still a model
+reading text, not a Bangladeshi person who has used these wallets.
 
 The labels come from a different annotator working from the same 200 messages.
 That makes them better evidence than `claude_labelled.jsonl`, which Claude wrote
@@ -110,22 +118,27 @@ def convert(theirs: dict[int, dict], mine: dict[int, dict]) -> tuple[list, list,
 
 
 def main() -> None:
-    if not SOURCE.exists():
-        raise SystemExit(f"Put the second annotator's file at {SOURCE}")
+    source, out = SOURCE, OUT
+    if len(sys.argv) == 3:
+        source, out = Path(sys.argv[1]), Path(sys.argv[2])
+    elif len(sys.argv) != 1:
+        raise SystemExit("usage: build_second_annotator.py [<in.jsonl> <out.jsonl>]")
+    if not source.exists():
+        raise SystemExit(f"Put the annotator's file at {source}")
 
-    theirs = {r["id"]: r for r in read(SOURCE)}
+    theirs = {r["id"]: r for r in read(source)}
     mine = {int(r["id"].split("-")[1]): r for r in read(MINE)}
     if len(theirs) != len(mine):
         raise SystemExit(f"{len(theirs)} their lines against {len(mine)} of ours")
 
     rows, dropped, excluded = convert(theirs, mine)
 
-    OUT.write_text(
+    out.write_text(
         "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8"
     )
 
     kept = sum(len(r["spans"]) for r in rows)
-    print(f"Wrote {len(rows)} messages and {kept} spans to {OUT.name}")
+    print(f"Wrote {len(rows)} messages and {kept} spans to {out.name}")
     for number, theirtext, ourtext in dropped:
         print(f"\n  DROPPED message {number}: their copy is not the message.")
         print(f"    raw.txt : {ourtext}")

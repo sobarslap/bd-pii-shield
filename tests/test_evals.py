@@ -3,6 +3,9 @@
 The messages below are examples for the code only. They are not the test set.
 """
 
+import json
+import sys
+
 import pytest
 
 from evals.run import check_message, lines_of, read_messages, score, wilson
@@ -357,3 +360,39 @@ def test_a_value_that_appears_twice_stops_the_build():
     )
     with pytest.raises(SystemExit):
         convert(theirs, mine)
+
+
+def test_a_second_annotator_file_can_be_converted_without_touching_the_first(tmp_path, monkeypatch):
+    """The converter now serves two annotators. Writing to the default output
+    when a path was given would silently overwrite annotator 2's scored file.
+    """
+    import evals.data.build_second_annotator as build
+
+    source = tmp_path / "in.jsonl"
+    source.write_text(json.dumps({
+        "id": 1, "text": "tk pathaisi 01712345678 e", "pii": [
+            {"start": 12, "end": 23, "text": "01712345678", "type": "PHONE"}
+        ],
+    }) + "\n", "utf-8")
+    mine = tmp_path / "mine.jsonl"
+    mine.write_text(json.dumps({
+        "id": "dev-001", "language": "banglish",
+        "text": "tk pathaisi 01712345678 e", "spans": [],
+    }) + "\n", "utf-8")
+    out = tmp_path / "out.jsonl"
+
+    monkeypatch.setattr(build, "MINE", mine)
+    monkeypatch.setattr(build, "OUT", tmp_path / "must_not_be_written.jsonl")
+    monkeypatch.setattr(sys, "argv", ["build", str(source), str(out)])
+    build.main()
+
+    assert json.loads(out.read_text("utf-8"))["spans"][0]["type"] == "PHONE"
+    assert not (tmp_path / "must_not_be_written.jsonl").exists()
+
+
+def test_the_converter_refuses_a_half_given_pair_of_paths(monkeypatch):
+    import evals.data.build_second_annotator as build
+
+    monkeypatch.setattr(sys, "argv", ["build", "only-one.jsonl"])
+    with pytest.raises(SystemExit):
+        build.main()
