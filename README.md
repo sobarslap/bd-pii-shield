@@ -306,9 +306,43 @@ read 100% by construction.
 uv run python evals/label.py evals/data/raw.txt evals/data/dev.jsonl
 ```
 
+Hand [evals/data/LABELLING_BRIEF.md](evals/data/LABELLING_BRIEF.md) to whoever does it. It
+explains the ten types in plain words, says to read neither this README nor the existing
+labels first, and lists the five calls that have no obvious answer — a number the writer
+calls their NID that is the wrong length, a bank routing number, a quoted one-time code, a
+bare birth year, the last four digits of a card. Where two labellers disagree on those, the
+disagreement is a result in itself.
+
 Format and rules: [evals/data/README.md](evals/data/README.md). `evals/run.py` writes every
 miss and every false alarm to `evals/results/`, so the failures can be read rather than
 summarised.
+
+### The test set these numbers are not
+
+Everything above is measured on a **development set**, and it stays one. Those 200 messages
+were read in full while five detector bugs were found and fixed, so the score on them is
+fitted to them. Splitting them after the fact would not undo that, and this README does not
+pretend otherwise.
+
+A real test score needs a set nobody working on the code has read.
+[`evals/sealed_test.py`](evals/sealed_test.py) is the plumbing for one:
+
+```powershell
+uv run python evals/sealed_test.py C:/somewhere/outside/final.jsonl
+```
+
+| It will not | Why |
+|---|---|
+| Print a message, a value, or the id of anything that failed | A score has to be pasteable into this README without burning the set it came from |
+| Accept a file stored inside this project | A sealed set in here is one `git add -A` from being development data |
+| Keep quiet about being run twice | Score, fix, rescore is tuning on the test set by a slower route |
+
+Every run appends a row to `evals/sealed_runs.md`, which **is** tracked by git on purpose, so
+how many times a set has been scored is part of the project's history. The row carries a hash
+of the file's bytes — enough to prove two runs used the same set, and not enough to reveal a
+word of it. Failures go to a file beside the input, outside the project, for whoever owns the
+data. If the detector is then fixed, the honest thing is to say the published number predates
+the fix.
 
 ### Five gaps this found
 
@@ -659,7 +693,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-333 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+341 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model

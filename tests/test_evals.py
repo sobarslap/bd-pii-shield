@@ -169,3 +169,110 @@ def test_a_missing_file_says_how_to_build_it():
         main("evals/data/not_here.jsonl")
 
     assert "build_claude_labels.py" in str(stopped.value)
+
+
+# --- evals/sealed_test.py --------------------------------------------------
+
+
+SEALED = {
+    "id": "secret-id-9",
+    "language": "english",
+    "text": "my supersecretvalue is ZZTOP00042 here",
+    "spans": [{"type": "PASSPORT", "start": 23, "end": 33}],
+}
+
+
+def test_it_refuses_a_test_set_kept_inside_the_project():
+    """A sealed set in here is one `git add -A` from being development data."""
+    from evals.sealed_test import PROJECT, refuse_if_inside
+
+    with pytest.raises(SystemExit) as stopped:
+        refuse_if_inside(PROJECT / "evals" / "data" / "claude_labelled.jsonl")
+
+    assert "inside the project" in str(stopped.value)
+
+
+def test_it_accepts_a_path_outside_the_project(tmp_path):
+    from evals.sealed_test import refuse_if_inside
+
+    refuse_if_inside(tmp_path / "final.jsonl")  # must not raise
+
+
+def test_the_summary_never_prints_a_message_a_value_or_an_id():
+    """The whole point. A score has to be readable over a shoulder, or
+    pasteable into a README, without burning the set it came from."""
+    from evals.run import score
+    from evals.sealed_test import summarise
+
+    printed = "\n".join(summarise(score([SEALED])))
+
+    for secret in ("supersecretvalue", "ZZTOP00042", "secret-id-9", "here"):
+        assert secret not in printed, secret
+
+
+def test_the_summary_still_says_what_failed_in_numbers():
+    from evals.run import score
+    from evals.sealed_test import summarise
+
+    printed = "\n".join(summarise(score([SEALED])))
+
+    assert "Missed values: 1" in printed
+    assert "PASSPORT" in printed
+
+
+def test_the_run_log_records_a_score_without_the_data(tmp_path, monkeypatch):
+    """Tracked by git on purpose, so it can hold no message text at all."""
+    import evals.sealed_test as sealed
+    from evals.run import score
+
+    log = tmp_path / "sealed_runs.md"
+    monkeypatch.setattr(sealed, "LOG", log)
+    monkeypatch.setattr(sealed, "PROJECT", tmp_path)
+
+    sealed.log_run("abc123def456", tmp_path / "final.jsonl", score([SEALED]), 1)
+    written = log.read_text(encoding="utf-8")
+
+    assert "abc123def456" in written
+    for secret in ("supersecretvalue", "ZZTOP00042", "secret-id-9"):
+        assert secret not in written, secret
+
+
+def test_scoring_the_same_set_twice_is_counted(tmp_path, monkeypatch):
+    """Score, fix, rescore is tuning on the test set by a slower route. It
+    cannot be prevented from here, so it is made visible instead."""
+    import evals.sealed_test as sealed
+    from evals.run import score
+
+    log = tmp_path / "sealed_runs.md"
+    monkeypatch.setattr(sealed, "LOG", log)
+    monkeypatch.setattr(sealed, "PROJECT", tmp_path)
+
+    assert sealed.previous_runs("abc123def456") == 0
+    sealed.log_run("abc123def456", tmp_path / "f.jsonl", score([SEALED]), 1)
+    assert sealed.previous_runs("abc123def456") == 1
+    sealed.log_run("abc123def456", tmp_path / "f.jsonl", score([SEALED]), 2)
+    assert sealed.previous_runs("abc123def456") == 2
+    # A different set is counted separately.
+    assert sealed.previous_runs("999999999999") == 0
+
+
+def test_the_fingerprint_changes_when_the_set_changes(tmp_path):
+    from evals.sealed_test import fingerprint
+
+    one = tmp_path / "a.jsonl"
+    one.write_text('{"id": "t-1"}\n', encoding="utf-8")
+    same = fingerprint(one)
+    one.write_text('{"id": "t-2"}\n', encoding="utf-8")
+
+    assert fingerprint(one) != same
+
+
+def test_failures_are_written_beside_the_set_not_into_the_project(tmp_path):
+    from evals.run import score
+    from evals.sealed_test import PROJECT, write_failures
+
+    out = write_failures(tmp_path / "final.jsonl", score([SEALED]))
+
+    assert out.parent == tmp_path
+    assert PROJECT not in out.parents
+    assert "ZZTOP00042" in out.read_text(encoding="utf-8")
