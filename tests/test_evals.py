@@ -276,3 +276,84 @@ def test_failures_are_written_beside_the_set_not_into_the_project(tmp_path):
     assert out.parent == tmp_path
     assert PROJECT not in out.parents
     assert "ZZTOP00042" in out.read_text(encoding="utf-8")
+
+
+# --- the second annotator's file -------------------------------------------
+# Three judgement calls are made when converting it. Each is tested, because a
+# silent change to any of them would quietly move a published number.
+
+def _pair(their_text, their_pii, our_text=None, language="english"):
+    """One message as each side wrote it, ready for convert()."""
+    return (
+        {1: {"id": 1, "text": their_text, "pii": their_pii, "hard_negatives": []}},
+        {1: {"id": "dev-001", "language": language, "text": our_text or their_text,
+             "spans": []}},
+    )
+
+
+def test_their_type_names_become_ours():
+    from evals.data.build_second_annotator import convert
+
+    theirs, mine = _pair(
+        "bank 2051 0099 8876 21 ar otp 882211",
+        [{"start": 5, "end": 22, "text": "2051 0099 8876 21", "type": "ACCOUNT"},
+         {"start": 30, "end": 36, "text": "882211", "type": "OTP_PIN"}],
+    )
+    rows, _, _ = convert(theirs, mine)
+
+    assert [s["type"] for s in rows[0]["spans"]] == ["BANK", "OTP"]
+
+
+def test_a_routing_span_is_excluded_and_counted_not_dropped_quietly():
+    from evals.data.build_second_annotator import convert
+
+    theirs, mine = _pair(
+        "routing number 090260325 ta thik ki na",
+        [{"start": 15, "end": 24, "text": "090260325", "type": "ROUTING"}],
+    )
+    rows, _, excluded = convert(theirs, mine)
+
+    assert rows[0]["spans"] == []
+    assert excluded["ROUTING"] == 1  # counted, so the script can report it
+
+
+def test_a_message_they_rewrote_is_dropped_whole():
+    from evals.data.build_second_annotator import convert
+
+    theirs, mine = _pair(
+        "agent number 01544-221109 vul dilam",
+        [{"start": 13, "end": 25, "text": "01544-221109", "type": "PHONE"}],
+        our_text="agent number 01544-props221 vul dilam",
+    )
+    rows, dropped, _ = convert(theirs, mine)
+
+    assert rows == []
+    assert dropped and dropped[0][0] == 1
+
+
+def test_leading_space_is_not_a_rewrite_and_offsets_still_land():
+    """Their copy of message 77 gained a leading space. That is not a change to
+    the message, but it shifts every offset, so spans are found by value."""
+    from evals.data.build_second_annotator import convert
+
+    theirs, mine = _pair(
+        " call 01712345678 please",
+        [{"start": 6, "end": 17, "text": "01712345678", "type": "PHONE"}],
+        our_text="call 01712345678 please",
+    )
+    rows, dropped, _ = convert(theirs, mine)
+
+    assert dropped == []
+    span = rows[0]["spans"][0]
+    assert rows[0]["text"][span["start"]:span["end"]] == "01712345678"
+
+
+def test_a_value_that_appears_twice_stops_the_build():
+    from evals.data.build_second_annotator import convert
+
+    theirs, mine = _pair(
+        "01712345678 ar 01712345678 duita",
+        [{"start": 0, "end": 11, "text": "01712345678", "type": "PHONE"}],
+    )
+    with pytest.raises(SystemExit):
+        convert(theirs, mine)
