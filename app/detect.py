@@ -32,6 +32,17 @@ MOBILE = re.compile(r"0?1[3-9]\d{8}")
 # through in the clear.
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*")
 
+# A one-time code. Four to eight digits, and only ever read as one when the
+# word "otp" or "pin" sits beside it, because on its own this shape is a
+# price, a year or a reference code. An OTP is a credential, not an
+# identifier: hiding it matters more than naming it right.
+OTP_RUN = re.compile(r"(?<!\d)\d{4,8}(?!\d)")
+
+# A full date, day and month and year. A bare year is NOT matched: "1995 er
+# jaygay 1999" is someone discussing their birth year, and a year alone does
+# not identify anybody. A whole date of birth does.
+DATE = re.compile(r"(?<!\d)\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}(?!\d)")
+
 # shortcut: we could not confirm the official passport format, so we only read a
 # letters-then-digits code as a passport when the word "passport" sits beside it.
 # Upgrade once the Department of Immigration and Passports confirms the format.
@@ -83,6 +94,23 @@ STRONG_WORDS = {
     "debit": "CARD",
     "credit": "CARD",
     "কার্ড": "CARD",
+    "otp": "OTP",
+    "otps": "OTP",
+    "otpcode": "OTP",
+    "pin": "OTP",
+    "ওটিপি": "OTP",
+    "পিন": "OTP",
+    # Deliberately NOT "code": it sits beside promo codes and reference
+    # numbers far more often than beside a one-time code, and it is a strong
+    # word, so it would drag nine-digit reference numbers into hiding too.
+    "dob": "DOB",
+    "birthday": "DOB",
+    "birthdate": "DOB",
+    # "jonmo" and the Bangla for birth already mark BIRTH, the registration
+    # number, and in both languages the same word covers a birth certificate
+    # and a birthday. They are not duplicated here; the date pass below
+    # accepts either clue instead, which is safe because a seventeen-digit
+    # registration number cannot be mistaken for a date.
     "passport": "PASSPORT",
     "passports": "PASSPORT",
     "পাসপোর্ট": "PASSPORT",
@@ -131,6 +159,11 @@ WEAK_WORDS = {
 
 NEARBY_WORDS = 5
 
+# For shapes that are indistinguishable from a price or a year, the naming
+# word has to be beside the value, not merely in the sentence. Two, because
+# Bangla puts a word between: "জন্ম তারিখ <date>" is birth, date, value.
+BESIDE = 2
+
 
 class Words:
     """The words of one message, ready to look up by position.
@@ -144,20 +177,20 @@ class Words:
         self.starts = [word.start() for word in self.found]
         self.ends = [word.end() for word in self.found]
 
-    def around(self, start: int, end: int) -> list[re.Match]:
+    def around(self, start: int, end: int, within: int = NEARBY_WORDS) -> list[re.Match]:
         before = bisect_right(self.ends, start)
         after = bisect_left(self.starts, end)
         return (
-            self.found[max(0, before - NEARBY_WORDS) : before]
-            + self.found[after : after + NEARBY_WORDS]
+            self.found[max(0, before - within) : before]
+            + self.found[after : after + within]
         )
 
 
 @dataclass(frozen=True)
 class Entity:
     type: str
-    """PHONE, NID, BIRTH_REG, TIN, BANK, CARD, PASSPORT, EMAIL, or NUMBER when
-    we cannot tell what it is."""
+    """PHONE, NID, BIRTH_REG, TIN, BANK, CARD, PASSPORT, EMAIL, OTP, DOB, or
+    NUMBER when we cannot tell what it is."""
     start: int
     """Where it sits in the original message."""
     end: int
@@ -190,7 +223,33 @@ def detect(message: str) -> list[Entity]:
             if entity is not None:
                 found.append(entity)
 
+        # Both of these are too short for NUMBER_RUN's floor, so they need
+        # their own pass, and both are gated on an explicit word. They run
+        # inside this loop rather than over the raw message so that a code
+        # written in Bangla digits is read as the digits it is.
+        for pattern, kind, clues in (
+            (OTP_RUN, "OTP", {"OTP"}),
+            (DATE, "DOB", {"DOB", "BIRTH"}),
+        ):
+            for match in pattern.finditer(reading.text):
+                # Two words, not the usual five. These shapes are also prices
+                # and years, so the clue has to be right there. "keu 5000 niye
+                # gese ami otp diyi nai" is someone saying money went missing
+                # and they gave no code: at five words the 5000 was read as
+                # the code and hidden, which is a false alarm on an amount.
+                if clues & _clues_near(nearby, match.start(), match.end(), BESIDE):
+                    found.append(_spanning(reading, match, kind, 0.85))
+
     return _without_overlaps(found)
+
+
+def _spanning(normalised: Normalised, match: re.Match, kind: str, score: float) -> Entity:
+    """An entity at the match's place in the ORIGINAL message. The readings
+    move characters about, so a span taken from one of them points at the
+    wrong thing unless it is mapped back."""
+    start = normalised.source_index[match.start()]
+    end = normalised.source_index[match.end() - 1] + 1
+    return Entity(type=kind, start=start, end=end, value=match.group(), score=score)
 
 
 def _classify(normalised: Normalised, match: re.Match, words: "Words") -> Entity | None:
@@ -274,7 +333,7 @@ def _passes_luhn(digits: str) -> bool:
     return total % 10 == 0
 
 
-def _clues_near(words: "Words", start: int, end: int) -> set[str]:
+def _clues_near(words: "Words", start: int, end: int, within: int = NEARBY_WORDS) -> set[str]:
     """Every naming word nearby, not only the nearest one.
 
     Used where the pattern itself is specific enough that the word only has to
@@ -282,7 +341,7 @@ def _clues_near(words: "Words", start: int, end: int) -> set[str]:
     decides, or a message naming two document types would label both the same.
     """
     kinds = set()
-    for word in words.around(start, end):
+    for word in words.around(start, end, within):
         kind = STRONG_WORDS.get(word.group().lower()) or WEAK_WORDS.get(word.group().lower())
         if kind is not None:
             kinds.add(kind)

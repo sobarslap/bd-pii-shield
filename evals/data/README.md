@@ -33,7 +33,7 @@ One line of `dev.jsonl` is one message, as JSON:
 - `text` is the message a customer might really write.
 - `spans` marks every piece of personal data. `start` is how many characters come
   before it, and `end` is one past its last character. Counting from 0.
-- `type` is one of: `PHONE`, `NID`, `BIRTH_REG`, `TIN`, `BANK`, `CARD`,
+- `type` is one of: `OTP`, `DOB`, `PHONE`, `NID`, `BIRTH_REG`, `TIN`, `BANK`, `CARD`,
   `PASSPORT`, `EMAIL`.
 
 ## Rules

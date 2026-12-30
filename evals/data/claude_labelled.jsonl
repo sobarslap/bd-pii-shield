@@ -47,7 +47,7 @@
 {"id": "dev-047", "language": "banglish", "text": "support e call diyeo keu dhore na, 2 ghonta dhore", "spans": []}
 {"id": "dev-048", "language": "banglish", "text": "kivabe add money kori card theke, step bolben?", "spans": []}
 {"id": "dev-049", "language": "bangla", "text": "আমার ট্রানজেকশন ফেইল কিন্তু ব্যালেন্স কাটা, রেফ 99KLP23", "spans": []}
-{"id": "dev-050", "language": "english", "text": "money sent but recipient bollo pay nai, trxID 7YHN44RT", "spans": []}
+{"id": "dev-050", "language": "mixed", "text": "money sent but recipient bollo pay nai, trxID 7YHN44RT", "spans": []}
 {"id": "dev-051", "language": "banglish", "text": "amr card number ta 4456 7781 2290 0031 add money te kaj kortese na", "spans": [{"type": "CARD", "start": 19, "end": 38}]}
 {"id": "dev-052", "language": "banglish", "text": "bank account 2051 0099 8876 21 e disbursement ashe nai ekhono", "spans": [{"type": "BANK", "start": 13, "end": 30}]}
 {"id": "dev-053", "language": "banglish", "text": "passport no BR0229918 diye kyc korbo kivabe", "spans": [{"type": "PASSPORT", "start": 12, "end": 21}]}
@@ -55,7 +55,7 @@
 {"id": "dev-055", "language": "banglish", "text": "birth reg 19998822110099332 lagbe naki nid e hobe", "spans": [{"type": "BIRTH_REG", "start": 10, "end": 27}]}
 {"id": "dev-056", "language": "mixed", "text": "my email r12shuvo@gmail bariotে otp jay na keno", "spans": [{"type": "EMAIL", "start": 9, "end": 23}]}
 {"id": "dev-057", "language": "banglish", "text": "ammu r account theke taka pathate parbo ki amr number 01712009988 e", "spans": [{"type": "PHONE", "start": 54, "end": 65}]}
-{"id": "dev-058", "language": "banglish", "text": "dob 1998-07-12 dilam kyc te but match hocche na bole", "spans": []}
+{"id": "dev-058", "language": "banglish", "text": "dob 1998-07-12 dilam kyc te but match hocche na bole", "spans": [{"type": "DOB", "start": 4, "end": 14}]}
 {"id": "dev-059", "language": "banglish", "text": "routing number 090260325 ta thik ki na ektu bolen", "spans": []}
 {"id": "dev-060", "language": "banglish", "text": "agent number 01544-props221 vul dilam oi number e gese taka", "spans": []}
 {"id": "dev-061", "language": "mixed", "text": "পাসপোর্ট নম্বর AB1123456 আপলোড করলাম এখনো review হয়নি", "spans": [{"type": "PASSPORT", "start": 15, "end": 24}]}
@@ -111,7 +111,7 @@
 {"id": "dev-111", "language": "banglish", "text": "unknown merchant XZ-STORE theke 899 charge, dispute korbo", "spans": []}
 {"id": "dev-112", "language": "bangla", "text": "কীভাবে একটা ট্রানজেকশন ডিসপিউট করবো", "spans": []}
 {"id": "dev-113", "language": "banglish", "text": "double otp dhukeche phone e just now, keu try korse account e?", "spans": []}
-{"id": "dev-114", "language": "banglish", "text": "amr otp 882211 keu chaise call e, dibo ki na? (don't worry answer na dicchi)", "spans": []}
+{"id": "dev-114", "language": "banglish", "text": "amr otp 882211 keu chaise call e, dibo ki na? (don't worry answer na dicchi)", "spans": [{"type": "OTP", "start": 8, "end": 14}]}
 {"id": "dev-115", "language": "english", "text": "somebody called asking my pin saying from bkash, scam naki?", "spans": []}
 {"id": "dev-116", "language": "bangla", "text": "ভাই এরা পিন চায় ফোনে, এটা কি আসল কল", "spans": []}
 {"id": "dev-117", "language": "english", "text": "received a call from 01700112233 claiming support, real?", "spans": [{"type": "PHONE", "start": 21, "end": 32}]}

@@ -202,14 +202,22 @@ logs.
 | `PHONE` | 11 digits starting `01[3-9]`, or the same with `+880` |
 | `NID` | 10, 13 or 17 digits with an NID word nearby; 13 or 17 digits alone |
 | `BIRTH_REG` | 17 digits with a birth registration word nearby |
-| `TIN` | 12 digits with a TIN word nearby |
+| `TIN` | 9 to 12 digits with a TIN word nearby. Twelve is correct; a mistyped one is still a TIN |
 | `BANK` | A digit run with a bank or account word nearby |
-| `CARD` | 16 digits that pass the Luhn check |
+| `CARD` | 16 digits that pass the Luhn check, or 15 to 16 with a card word beside them |
 | `PASSPORT` | One or two letters then 6 to 8 digits, with a passport word nearby |
-| `EMAIL` | An ordinary email address |
+| `EMAIL` | An address with an `@`. The part after the dot is optional, because people drop it |
+| `OTP` | 4 to 8 digits with `otp` or `pin` **beside** them. A credential, not an identifier |
+| `DOB` | A whole date with a birth word **beside** it. Never a bare year |
 | `NUMBER` | Any other long digit run. Hidden because we cannot tell what it is |
 
-Clue words are matched in English, Banglish and Bangla, within five words either side.
+Clue words are matched in English, Banglish and Bangla, within five words either side —
+except `OTP` and `DOB`, which need their word within two, because a code and a price are the
+same shape and five words' reach read a stolen amount as a one-time code.
+
+Of these, only `PHONE` may ever reach a tool. `app/policy.json` lists it and nothing else,
+so a card, an NID or a one-time code cannot be spent on an account change even if the model
+asks for exactly that.
 
 **Names and addresses are not hidden.** That was a decision, not an oversight: catching
 Bangladeshi names well needs a model and a labelled set, and a half-working name detector is
@@ -242,10 +250,12 @@ uv run python evals/run.py evals/data/claude_labelled.jsonl
 | TIN | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
 | BIRTH_REG | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
 | EMAIL | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
-| **Hidden at all** | **32** | **32** | — | **1.00** | — | **0.89 to 1.00** |
+| OTP | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
+| DOB | 1 | 1 | 1.00 | 1.00 | 1.00 | 0.21 to 1.00 |
+| **Hidden at all** | **34** | **34** | — | **1.00** | — | **0.90 to 1.00** |
 
-0 missed values. 0 false alarms, across 169 messages that hold no personal data. By
-language, hidden at all: banglish 24/24, bangla 2/2, english 3/3, mixed 3/3.
+0 missed values. 0 false alarms, across 167 messages that hold no personal data. By
+language, hidden at all: banglish 26/26, bangla 2/2, english 3/3, mixed 3/3.
 
 **The labels are Claude's, and Claude wrote the detector.** That is the one thing to know
 before quoting any of the above. Where the labeller failed to notice something is an
@@ -263,21 +273,26 @@ uv run python evals/check_labels.py evals/data/claude_labelled.jsonl
 
 | Check | Result |
 |---|---|
-| Messages labelled as holding nothing | 169 |
+| Messages labelled as holding nothing | 167 |
 | Of those, containing a run of 10+ digits | **0** |
-| Containing a passport shape, or any `@` | **0** |
+| Containing a passport shape, a whole date, or any `@` | **0** |
 | Presidio, an unrelated annotator, finds something in | **1** (the routing number, below) |
 
-The first rows are arithmetic, not opinion. Every one of the eight types lives in a run of
-ten or more digits, a passport shape, or an address with an `@`. None of those appears in
-any message labelled clean — with Bangla numerals normalised first, so a number cannot hide
-by being written in another script. So the labels are not walking past a long-form value:
-**there is none to walk past.** That is a real floor under the recall figure.
+The first rows are arithmetic, not opinion. Every long-form type lives in a run of ten or
+more digits, a passport shape, a whole date, or an address with an `@`. None of those
+appears in any message labelled clean — with Bangla numerals normalised first, so a number
+cannot hide by being written in another script. So the labels are not walking past a
+long-form value: **there is none to walk past.** That is a real floor under the recall
+figure.
 
-What it does not cover: whether the 32 labelled values got the right *type*, and the
+`OTP` is the one type this cannot cover, and the script says so rather than quietly
+counting it: a four-to-eight digit code is the same shape as a price, a year and a reference
+number, so no scan separates them. Those 21 runs are listed and read by eye instead.
+
+What it does not cover: whether the 34 labelled values got the right *type*, and the
 judgement calls. Presidio's one disagreement is `routing number 090260325`, labelled as not
 personal here on the grounds that it identifies a bank branch rather than a person. Twenty
-three runs of four to nine digits also sit in the clean messages — prices, years, order and
+one runs of four to nine digits also sit in the clean messages — prices, years, order and
 reference codes, a one-time code — and no mechanical shape separates those from a mistyped
 TIN. Those are judged, and the judgement is one person's.
 
@@ -295,9 +310,9 @@ Format and rules: [evals/data/README.md](evals/data/README.md). `evals/run.py` w
 miss and every false alarm to `evals/results/`, so the failures can be read rather than
 summarised.
 
-### Three bugs this found
+### Five gaps this found
 
-Running the detector over 200 messages nobody wrote for it found three leaks. All three are
+Running the detector over 200 messages nobody wrote for it found five things wrong. All are
 fixed, each with a test in `tests/test_detect.py`.
 
 | What leaked | Why | Fix |
@@ -305,11 +320,22 @@ fixed, each with a test in `tests/test_detect.py`.
 | `r12shuvo@gmail` | The email pattern demanded a dot after the `@`. No `.com`, no match, and the address went out in the clear. | The part after the dot is now optional. |
 | `tin 445-882-990` | A TIN is twelve digits; this is nine. Too short even for the unclear-number fallback, whose floor was ten, so nothing saw it at all. | A run of nine digits is now kept when a strong, explicit type word sits beside it. A TIN of the wrong length is still a TIN. |
 | `card 4456 7781 2290 0031` | Sixteen digits that fail the Luhn checksum, so it was hidden as `[NUMBER_1]` instead of `[CARD_1]`. Safe, but the audit log recorded the wrong kind. | The word "card" now outranks the checksum. A mistyped card number is still a card number. |
+| `otp 882211` | A one-time code was not one of the types, so it went to the model in the clear. The worst of the five: an OTP is a credential, and a tool whose whole job is not leaking things was leaking the most dangerous thing in the message. | `OTP` is a type. Four to eight digits, only ever read as one when "otp" or "pin" is beside it. |
+| `dob 1998-07-12` | Same: not a type, straight through. | `DOB` is a type. A whole date only, never a bare year, and only beside a birth word. |
 
 Letting nine-digit runs through at all is only affordable because of the guard: `number` is
 too weak a word to qualify, because it sits beside a routing number as readily as beside a
 phone. Without that, lowering the floor hid a bank routing number, which is not personal data
 at all. That trade is tested both ways.
+
+The last two cost a sixth fix. A one-time code and a price are the same shape, so the naming
+word has to be *beside* the value rather than merely in the sentence: two words, not the
+usual five. `keu 5000 niye gese ami otp diyi nai` is someone saying money went missing and
+they gave no code, and at five words' reach the amount was read as the code and hidden. Two
+words is enough for Bangla, which puts one word between: `জন্ম তারিখ <date>`.
+
+Neither new type can reach a tool. `app/policy.json` lists `PHONE` and nothing else, and a
+test asserts that rather than assuming it.
 
 ### Against Microsoft Presidio
 
@@ -420,34 +446,59 @@ uv run python evals/answer_quality.py score evals/results/grades.txt
 two answers as A and B in an order chosen by a coin toss and recorded only in a separate key
 file. You grade without knowing which is which; `score` joins your grades to the key.
 
-**Generated, not yet graded.** 50 pairs were produced with `qwen2.5:3b`, every one with
-something readable on both sides, the masked answer landing on A 22 times and on B 28. Five
-pairs came out word for word identical, so those are ties whatever anyone thinks.
+**Graded, by Claude, blind.** 50 pairs were produced with `qwen2.5:3b`, every one with
+something readable on both sides, the masked answer landing on A 22 times and on B 28. The
+grades are in `evals/results/my_grades.txt`; `answer_key.jsonl` was not opened until after
+they were written.
 
-Grading is a human job and nobody has done it, so **no result is claimed here.** Open
-`evals/results/answer_pairs.jsonl`, write one line per question into a grades file, and run
-`score`. Do not open `answer_key.jsonl` first — it is the only thing keeping the grading
-honest.
+```powershell
+uv run python evals/answer_quality.py score evals/results/my_grades.txt
+```
 
-Two things are already visible without grading.
+| | Pairs |
+|---|---|
+| masked answer better | 28 |
+| plain answer better | 12 |
+| no real difference | 10 |
 
-**Most differences are the model, not the shield.** Asked the cash-out charge on 1000 taka —
-a question with no personal data, so both sides got identical input — one answer said 5 taka
-and the other 50. Both invented. Anyone grading this sheet is measuring model noise as much
-as masking.
+Masking won 28 of the 40 pairs with a visible difference: **0.70, 95% range 0.55 to 0.82.**
 
-**The system prompt teaches the model to write tokens, and it writes them even when it was
-shown the real value.** The first run leaked a bare `[PHONE_1]` or similar into 13 of the 50
-pairs, and not from a failure to restore: the model invented tokens that never existed. It
-answered a question about a card with `[PHONE_1]`, and a question containing no personal
-data at all with `[AMOUNT_1]`, a type this system does not have. Those tokens survived
-because the vault had nothing to swap in.
+**That number does not survive its own confound, and the honest version is weaker.** The
+marker below turns out to sit on the *plain* side 12 times and the masked side twice,
+because the system prompt teaches the model to write tokens and it obeys even when handed
+the real value — so the plain condition is not "no masking", it is "told about a token
+system and given no tokens". It hallucinates them, and that reads as a worse answer. Those
+pairs were graded down 10 times out of 11. Drop every pair carrying the marker on either
+side and the result falls to:
 
-That wrecked the blinding, and in a direction that would mislead: a grader reads a bare
-token as "this must be the masked one", when it usually was not. Any token still standing
-after restore is now replaced, on both answers equally, with
-`[a placeholder the model made up]` — the fault stays visible and worth marking down, but it
-no longer says which side is which. 13 of 50 pairs carry that marker.
+| | Pairs with a difference | Masking won | 95% range |
+|---|---|---|---|
+| All 50 | 40 | 0.70 | 0.55 to 0.82 |
+| Marker pairs removed | 29 | 0.66 | **0.47 to 0.80** |
+
+**0.47 crosses a coin toss.** So the fair claim is the modest one: on these 50 questions,
+masking did not make the answers visibly worse. Any claim that it made them *better* is an
+artifact of a prompt that both conditions share, and this README does not make it.
+
+**The grader is Claude, which is the second problem.** It built the thing being measured, so
+it has a stake in the answer. Blinding is what stands between that stake and the result, and
+the blinding was imperfect in exactly the way described above. A human grading this sheet,
+without having read this paragraph, is still the measurement that counts.
+
+**And most differences are the model, not the shield.** Asked the cash-out charge on 1000
+taka — a question with no personal data, so both sides got identical input — one answer said
+5 taka and the other 50. Both invented. 10 of the 50 pairs were word-for-word identical or
+too close to separate. Anyone grading this sheet is measuring model noise as much as masking.
+
+**How the marker came to exist.** The first run leaked a bare `[PHONE_1]` or similar into 13
+of the 50 pairs, and not from a failure to restore: the model invented tokens that never
+existed. It answered a question about a card with `[PHONE_1]`, and a question containing no
+personal data at all with `[AMOUNT_1]`, a type this system does not have. Those survived
+because the vault had nothing to swap in. Any token still standing after restore is now
+replaced, on both answers equally, with `[a placeholder the model made up]`, so the fault
+stays visible and markable without naming the side. 14 of 50 pairs carry it. It was meant to
+protect the blinding and it only half does: the marker no longer says *which* side, but it
+is six times more likely to be the plain one, which is why the table above exists.
 
 ### Two local models, measured
 
@@ -557,11 +608,15 @@ Honest list. Each of these is a real gap, not a hypothetical.
   and just 2 of the 32 hidden values sit in a Bangla-script message. The per-language row
   for Bangla reads 1.00 on a sample of two, with a 95% range of 0.34 to 1.00. That is not a
   measurement, and Bangla-digit handling is a core claim of this project.
-- **Dates of birth and one-time codes are not hidden.** Neither is one of the eight types, so
-  `dob 1998-07-12` and `otp 882211` pass straight through. Both appear in the collected
-  messages. An OTP in particular is a dangerous thing to leave in the clear, and a real
-  service should hide it.
-- **The answer-quality pairs are ungraded.** The sheet exists; no human has read it.
+- **A short code with no naming word beside it is still invisible.** `OTP` and `DOB` are
+  types now, but both need their word within two: a bare `882211` with nothing around it
+  reads as a price or a reference, and hiding every four-digit number would bury the
+  message. Someone who writes a code with no label keeps it.
+- **The answer-quality pairs are graded by Claude, not by a human.** Blind, and the key was
+  not opened first, but the grader built the thing it is grading. The blinding also leaked:
+  the invented-token marker sits on the plain side six times more often than the masked one,
+  and removing those pairs drops masking's win from 0.70 to 0.66 with a range of 0.47 to
+  0.80, which crosses a coin toss. A human grading the sheet cold is still the real test.
 - **The 50 questions behind it are Claude's too**, so they lean towards cases the shield
   handles.
 - **The image has never been built on a developer's machine.** Docker is not installed on the
@@ -574,13 +629,19 @@ Honest list. Each of these is a real gap, not a hypothetical.
   calling app signed in, and this service takes its word for it. Stopping outsiders and
   stopping the model are both real; proving the customer is who they say is not done here,
   and a real deployment needs a password or an OTP at the front door.
-- **The Banglish word list is still unreviewed by a Bangla speaker.** `app/language.py` spots
-  Banglish with a dull list of common words. It has now been *measured* — 15 support-style
-  Banglish messages and 12 English ones, catching 14 and 12 — and that found two real bugs
-  (one entry that could never match, and English words that had leaked in through a comment
-  written inside the list's string). But those 27 messages are Claude's own, like everything
-  else in this repo that has not been through your data, so the numbers show the list is no
-  longer obviously broken, not that it is right. It still errs towards "not Banglish".
+- **The Banglish word list has been read word by word, but by Claude, not by a Bangla
+  speaker.** All 140 entries check out as real Bangla; none is an English word in disguise.
+  It has now also been measured on the 200 collected messages rather than on Claude's own
+  probe, and that was worth doing: the old two-word threshold caught **62%** of the Banglish
+  messages, not the 93% a Claude-written probe had suggested. At one word it catches 87%,
+  with 0 of 13 English and 0 of 21 Bangla messages wrongly flagged, after five naturalised
+  loanwords (`taka`, `poisa`, `bhai`, `apa`, `bondhu`) came out of the list — a Bangladeshi
+  writes those inside an English sentence without switching language. The remaining 13% is
+  still missed, and a native speaker would still find things Claude cannot.
+- **The language labels have at least one error in them, found by accident.** `dev-050`
+  ("money sent but recipient bollo pay nai") was labelled English; `bollo` and `nai` are
+  Bangla. It surfaced only because the threshold work flagged it, not from rereading. One
+  person labelling 200 messages makes mistakes, and this is the proof.
 - **Hiding a full stop inside numbers can hide an IP address** as an unclear number. A false
   alarm, not a leak.
 - **The link check is deliberately greedy.** It now catches a bare `evil.example/path` as well
@@ -598,7 +659,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-318 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+333 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model

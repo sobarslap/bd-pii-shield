@@ -21,6 +21,14 @@ WORD = re.compile(r"[a-z]+")
 # against an English dictionary: a word that is also English is left out, however
 # common it is in Bangla. "ache", "chai" and "din" are all missing for that
 # reason, and "na", "ki" and "ar" are missing for being too short to be safe.
+# A Bangladeshi writes these inside an ordinary English sentence without
+# switching language at all. "why 2 taka extra on every recharge" is English,
+# and at a one-word threshold these turned it into a request to write in
+# Bangla or English. Dropping them costs nothing: 136 of 156 Banglish
+# messages are caught either way, because none of these is ever the only
+# Bangla word in a message.
+NATURALISED = frozenset({"taka", "poisa", "bhai", "apa", "bondhu"})
+
 BANGLISH_WORDS = frozenset(
     """
     amar ami amake amader amra apnar apni apnake apnader tumi tomar tomake
@@ -68,11 +76,16 @@ BANGLISH_WORDS = frozenset(
     + """
     amr tmr tomr apnr
     """.split()
-)
+) - NATURALISED
 
 # Two distinct words, not one. A single match is too easy to hit by accident:
 # an English message mentioning "taka" is still English.
-ENOUGH = 2
+# One, not two. Measured on 200 collected messages: two words caught 62% of
+# the Banglish ones, one catches 87%, and the only English message it then
+# flags is one saying "2 taka extra" - which is why the words below came out
+# of the list. A Claude-written probe had put the two-word figure at 93%,
+# which is what self-written test data does.
+ENOUGH = 1
 
 
 def looks_banglish(message: str) -> bool:

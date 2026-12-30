@@ -40,6 +40,11 @@ CANDIDATE = re.compile(
     rf"|(?<![A-Za-z0-9])[A-Za-z]{{1,2}}[{DIGIT}]{{5,9}}(?![A-Za-z0-9])"
     rf"|[{DIGIT}][{DIGIT}{GAP}]*[{DIGIT}]"
 )
+# Six. Lowering this to four would let a four-digit PIN be offered, but it
+# also offers every price and year, which is about twenty extra presses over
+# two hundred messages. Not worth it: a short code that the suggester skips
+# can still be typed whole at the "anything missed?" prompt, which is what
+# that prompt is for.
 ENOUGH_DIGITS = 6
 
 KEYS = {
@@ -50,6 +55,8 @@ KEYS = {
     "k": "BANK",
     "c": "CARD",
     "s": "PASSPORT",
+    "o": "OTP",
+    "d": "DOB",
     "e": "EMAIL",
 }
 LANGUAGES = {"1": "banglish", "2": "bangla", "3": "english", "4": "mixed"}

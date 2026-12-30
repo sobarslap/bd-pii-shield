@@ -224,12 +224,14 @@ def test_a_valid_card_still_scores_higher():
 
 SHORT_AND_ORDINARY = [
     "routing number 090260325 ta thik ki na ektu bolen",
-    "amr otp 882211 keu chaise call e",
-    "dob 1998-07-12 dilam kyc te but match hocche na",
     "ticket number CARE-99210, kono reply nai",
     "complaint id 77213 er update ki",
     "remittance ashar kotha silo 25000, 2 din holo",
     "2026 er notun charge list ta kothay pabo",
+    "card ending 0031 e double charge hoise",
+    "promo code SAVE50 kaj kortese na checkout e",
+    # "amr otp 882211" and "dob 1998-07-12" used to sit in this list, back
+    # when neither was a type. They are hidden now, and tested below.
 ]
 
 
@@ -244,3 +246,96 @@ def test_a_short_run_without_a_strong_word_is_left_alone(message):
 
 def test_a_short_run_with_a_strong_word_is_hidden():
     assert detect("amar nid 123456789 ta dekhen") != []
+
+
+# --- one-time codes and dates of birth ------------------------------------
+
+
+def test_a_one_time_code_is_hidden():
+    """An OTP is a credential. It was passing straight through, which for a
+    tool whose whole job is not leaking things is the worst gap of the lot."""
+    found = detect("amr otp 882211 keu chaise call e, dibo ki na?")
+
+    assert [(e.type, e.value) for e in found] == [("OTP", "882211")]
+
+
+def test_a_pin_counts_as_one_too():
+    assert [(e.type, e.value) for e in detect("amr pin 4471 keu jane na")] == [
+        ("OTP", "4471")
+    ]
+
+
+def test_a_one_time_code_in_bangla_digits_is_hidden():
+    found = detect("আমার ওটিপি ৮৮২২১১ কেউ চেয়েছে")
+
+    assert [e.type for e in found] == ["OTP"]
+    assert found[0].value == "882211"
+
+
+def test_the_code_sits_where_it_was_written():
+    """The readings move characters about. A span taken from one of them and
+    not mapped back points at the wrong part of the message."""
+    message = "আমার ওটিপি ৮৮২২১১ কেউ চেয়েছে"
+    found = detect(message)[0]
+
+    assert message[found.start : found.end] == "৮৮২২১১"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "dob 1998-07-12 dilam kyc te but match hocche na",
+        "birth date 12/07/1998 ta thik korben",
+        "amar jonmo tarikh 12-07-1998",
+        "জন্ম তারিখ ১২/০৭/১৯৯৮ ভুল আছে",
+    ],
+)
+def test_a_date_of_birth_is_hidden(message):
+    assert [e.type for e in detect(message)] == ["DOB"]
+
+
+def test_a_bare_year_beside_a_birth_word_is_not_a_date_of_birth():
+    """"1995 er jaygay 1999" is someone saying their birth year is wrong in
+    their profile. A year on its own identifies nobody, and treating it as a
+    date of birth would hide half the numbers in ordinary speech."""
+    assert detect("dob wrong ache profile e, 1995 er jaygay 1999") == []
+
+
+def test_a_birth_registration_number_is_still_not_a_date():
+    """The date pass accepts the word "birth" as a clue, which is the same
+    word that marks a registration number. Seventeen digits is not a date."""
+    found = detect("birth reg 19998822110099332 lagbe naki nid e hobe")
+
+    assert [(e.type, e.value) for e in found] == [("BIRTH_REG", "19998822110099332")]
+
+
+def test_a_promo_code_is_not_a_one_time_code():
+    """"code" is deliberately not a clue word. It sits beside promo codes and
+    reference numbers far more often than beside a real one-time code."""
+    assert detect("promo code SAVE50 kaj kortese na checkout e") == []
+
+
+def test_a_one_time_code_cannot_be_spent_on_an_account_change():
+    """Nothing but PHONE may reach a tool. Worth asserting rather than
+    assuming, now that two more types exist."""
+    import json
+    from pathlib import Path
+
+    policy = json.loads(Path("app/policy.json").read_text(encoding="utf-8"))
+
+    allowed = {t for fields in policy.values() for types in fields.values() for t in types}
+    assert allowed == {"PHONE"}
+
+
+def test_an_amount_is_not_a_one_time_code_just_because_otp_is_mentioned():
+    """Found by running the new rule over the collected messages. Someone
+    reporting stolen money says what was taken and that they gave no code, in
+    one breath. At five words' reach the amount was read as the code and
+    hidden. The naming word has to be beside the value."""
+    assert detect("amr account theke keu 5000 niye gese ami otp diyi nai") == []
+
+
+def test_the_clue_still_counts_when_bangla_puts_a_word_between():
+    """Two words of reach, not one: "জন্ম তারিখ <date>" is birth, then date,
+    then the value."""
+    assert [e.type for e in detect("জন্ম তারিখ ১২/০৭/১৯৯৮ ভুল আছে")] == ["DOB"]

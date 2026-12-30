@@ -8,10 +8,15 @@ by an amount you cannot see from inside.
 This script puts a floor under that, without needing a second human:
 
   1. A mechanical scan of every message labelled as holding nothing, for the
-     shapes the eight types live in. This is arithmetic, not judgement. If a
-     message has no run of ten or more digits, no passport shape and no @,
-     then no NID, phone, TIN, bank account, card, birth registration,
-     passport or email is hiding in it. Nothing to miss.
+     shapes the LONG-FORM types live in. This is arithmetic, not judgement.
+     If a message has no run of ten or more digits, no passport shape, no
+     whole date and no @, then no NID, phone, TIN, bank account, card, birth
+     registration, passport, email or date of birth is hiding in it.
+
+     OTP is the one type this cannot settle, and it is excluded on purpose:
+     a four-to-eight digit code is the same shape as a price, a year and a
+     reference number, so no scan tells them apart. Those runs are listed
+     instead of judged, and read by eye.
 
   2. A second annotator that is not the author: Presidio. Built by Microsoft,
      no connection to this detector, different blind spots. Where it finds
@@ -48,11 +53,15 @@ MAKE_FILE = (
     "Build it with:\n    uv run python evals/data/build_claude_labels.py"
 )
 
-# A value of any of the eight types has to look like one of these. Digits are
-# normalised first, so Bangla numerals are counted.
+# A value of any long-form type has to look like one of these. Digits are
+# normalised first, so Bangla numerals are counted. OTP is deliberately
+# absent: see the docstring.
 SHAPES = {
     "a run of 10 or more digits": r"(?<!\d)\d{10,}(?!\d)",
     "a passport shape (1-3 letters, then 6-8 digits)": r"\b[A-Za-z]{1,3}\d{6,8}\b",
+    "a whole date, which is the shape a date of birth takes": (
+        r"(?<!\d)\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}(?!\d)"
+    ),
     "an @ of any kind": r"@",
 }
 
@@ -87,9 +96,10 @@ def scan(empty: list[dict]) -> int:
     if total == 0:
         print(
             "\n   Nothing. No NID, phone, TIN, bank account, card, birth\n"
-            "   registration, passport or email can be hiding in these, because\n"
-            "   none of them has anywhere to hide. The labels are not missing a\n"
-            "   long-form value: there is none to miss."
+            "   registration, passport, email or date of birth can be hiding in\n"
+            "   these, because none of them has anywhere to hide. The labels are\n"
+            "   not missing a long-form value: there is none to miss.\n"
+            "   This says nothing about OTP, whose shape is also a price."
         )
     else:
         print(f"\n   {total} to read. Each is a value the labeller may have walked past.")
@@ -101,9 +111,11 @@ def scan(empty: list[dict]) -> int:
     ]
     print(
         f"\n   Separately: {len(short)} runs of 4 to 9 digits, which this check cannot\n"
-        "   judge. A mistyped TIN looks exactly like a price. They are prices,\n"
-        "   years, order and reference codes, a routing number and a one-time\n"
-        "   code, and the detector is tested against hiding them."
+        "   judge. A mistyped TIN and a one-time code both look exactly like a\n"
+        "   price. These are prices, years, order and reference codes and a\n"
+        "   routing number, read by eye; the detector is tested against hiding\n"
+        "   them, and against hiding an amount merely because 'otp' is in the\n"
+        "   same sentence."
     )
     return total
 

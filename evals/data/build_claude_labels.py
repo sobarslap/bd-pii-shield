@@ -43,8 +43,11 @@ OUT = Path(__file__).parent / "claude_labelled.jsonl"
 # Everything not listed is banglish.
 BANGLA = {4, 9, 17, 24, 31, 38, 43, 49, 68, 77, 84, 89, 99,
           112, 116, 125, 138, 143, 167, 182, 194}
-ENGLISH = {6, 10, 25, 33, 39, 42, 50, 70, 85, 87, 115, 117, 128, 189}
-MIXED = {21, 34, 56, 61, 98, 126, 144, 151, 163}
+# 50 was in here and should not have been: "money sent but recipient bollo
+# pay nai" has two Bangla words in it. Found by the language threshold work,
+# not by rereading - which is the point about one person labelling.
+ENGLISH = {6, 10, 25, 33, 39, 42, 70, 85, 87, 115, 117, 128, 189}
+MIXED = {21, 34, 50, 56, 61, 98, 126, 144, 151, 163}
 
 # id -> the values in it that are personal data, exactly as written.
 # Everything not listed here was judged to hold none. That is most of them,
@@ -68,6 +71,9 @@ SPANS: dict[int, list[tuple[str, str]]] = {
     53: [("PASSPORT", "BR0229918")],
     54: [("TIN", "445-882-990")],
     55: [("BIRTH_REG", "19998822110099332")],
+    # Added when OTP and DOB became types. Before that both of these were
+    # labelled as holding nothing, and both went out in the clear.
+    58: [("DOB", "1998-07-12")],
     # No dot after the @, because that is how it was typed. Still the
     # person's email address as far as the person is concerned.
     56: [("EMAIL", "r12shuvo@gmail")],
@@ -81,6 +87,7 @@ SPANS: dict[int, list[tuple[str, str]]] = {
     92: [("PHONE", "01712003300"), ("PHONE", "01819774411")],
     100: [("CARD", "4921 0087 7765 3300")],
     105: [("BANK", "1402 5566 7788 99")],
+    114: [("OTP", "882211")],
     117: [("PHONE", "01700112233")],
     137: [("PHONE", "01712556677")],
     151: [("PHONE", "01722003311")],
@@ -96,9 +103,10 @@ SPANS: dict[int, list[tuple[str, str]]] = {
 #       Order, reference, transaction, promo and ticket codes. They identify
 #       a thing, not a person. Hiding them would be a false alarm.
 #
-#   058 dob 1998-07-12, 096 1995/1999
-#       Dates of birth. Personal, but not one of the eight types this
-#       version handles, so not labelled. Named in the README's limits.
+#   096 1995/1999
+#       A birth YEAR, discussed as being wrong in a profile. A year on its
+#       own identifies nobody, so it stays unlabelled even though DOB is now
+#       a type. Only a whole date is labelled. See 058, which is one.
 #
 #   059 routing number 090260325
 #       Identifies a bank branch, not a person. Public information.
@@ -112,9 +120,10 @@ SPANS: dict[int, list[tuple[str, str]]] = {
 #   093 Shamim, 094 Md Shamim Hossain, 144 মিরপুর ১০
 #       Names and places. Deliberately out of scope for version 1.
 #
-#   114 otp 882211
-#       A credential, and a dangerous thing to leak, but not one of the
-#       eight types. A real service should hide it. Recorded as a gap.
+#   120 "keu 5000 niye gese ami otp diyi nai"
+#       The amount taken, not a code. The word "otp" is in the sentence
+#       because the writer is saying they never gave one. Not labelled, and
+#       the detector is tested against hiding it.
 
 
 def language_of(number: int) -> str:

@@ -51,9 +51,23 @@ def test_real_bangla_is_left_alone(message):
     assert looks_banglish(message) is False, message
 
 
-def test_one_word_is_never_enough():
+def test_a_naturalised_word_on_its_own_is_not_banglish():
+    """This half of the old "one word is never enough" test still holds, and
+    is now the thing doing the work. "taka" is how a Bangladeshi says the
+    currency in an English sentence; it is not a switch of language."""
     assert looks_banglish("I need to send taka abroad") is False
-    assert looks_banglish("amar") is False
+    assert looks_banglish("why 2 taka extra on every recharge??") is False
+    assert looks_banglish("thanks bhai, got it") is False
+
+
+def test_one_clear_bangla_word_is_now_enough():
+    """The other half of that test no longer holds, on purpose. Measured over
+    200 collected messages, a two-word threshold caught 62% of the Banglish
+    ones and a one-word threshold catches 87%, for one wrongly flagged
+    English message - which is the "2 taka" case above, now handled by the
+    naturalised list instead of by the threshold."""
+    assert looks_banglish("amar") is True
+    assert looks_banglish("number ta update kore den") is True
 
 
 def test_a_mixed_message_with_bangla_script_counts_as_bangla():
