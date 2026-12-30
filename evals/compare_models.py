@@ -34,7 +34,7 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.llm import SYSTEM, TOOLS  # noqa: E402  (needs the line above first)
+from app.llm import OLLAMA_URL, SYSTEM, TOOLS  # noqa: E402  (needs the line above first)
 
 # Each message, whether a change was actually asked for, and the token the
 # model should name if it acts.
@@ -185,7 +185,10 @@ def main() -> int:
     if not models:
         print(__doc__)
         return 1
-    url = "http://localhost:11434"
+    # The app's own value, not a second copy. Ollama can be moved - OLLAMA_URL
+    # is in .env.example for exactly that - and a hardcoded address here meant
+    # the service found the model and this comparison did not.
+    url = OLLAMA_URL
     timeout = 600.0
 
     print(f"{RUNS} runs of each of {len(MESSAGES)} messages, per model.")

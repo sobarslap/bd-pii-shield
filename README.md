@@ -18,9 +18,8 @@ never learns the number. The server opens the envelope only after the customer s
 all 200 collected messages, labelled by an annotator given the messages and nothing else —
 no README, no source, no other labels. 0 missed. The 3 false alarms are all real names: the
 annotator was asked not to label names, the detector now hides them anyway, so correct
-catches are counted against it. It scored 34 of 35 when
-the labels came back; the one miss it found is fixed, and the test that pins the fix is in
-the suite. Still annotators, not people, and the detector was tuned by reading these same
+catches are counted against it. It scored 34 of 35 when the labels came back; the one miss
+it found is fixed, and the test that pins the fix is in the suite. Still annotators, not people, and the detector was tuned by reading these same
 messages. See [Results](#results) for what that does and does not prove.
 
 ---
@@ -820,9 +819,11 @@ Honest list. Each of these is a real gap, not a hypothetical.
   this way, then re-scored on the set that found them. A second annotator fixes the
   *labels*, not this: the messages themselves were read in full during development, so the
   score is still fitted to them. Each fix is defensible on its own terms — a mistyped TIN is
-  still a TIN — but 35/35 on a development set is not a test result, and the sixth fix was
-  the garbled number above: found on this set, fixed, and re-scored on the same set. See
-  the sealed runner.
+  still a TIN — but 35/35 on a development set is not a test result. The sixth fix was the
+  garbled number above, and the seventh was the name rule: the leak was found by searching
+  these same 200 messages, the rule was then checked against them, and the score it produces
+  is read off them too. The blind annotator broke this pattern once, for one value. Nothing
+  else here has. See the sealed runner.
 - **Bangla script is thinly covered.** Of 200 messages only 21 are Bangla-only and 9 mixed,
   and just 2 of the 35 hidden values sit in a Bangla-script message. The per-language row
   for Bangla reads 1.00 on a sample of two, with a 95% range of 0.34 to 1.00. That is not a
@@ -890,7 +891,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-385 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+386 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model
@@ -910,7 +911,7 @@ GitHub Actions runs two jobs on every push, side by side:
 
 **A run is not proof until it finishes, and the last verified green run is `bfc4d1c`.** The
 runs after it are queued and have not started, so those commits are **green locally and
-unverified on GitHub**: 385 tests and `ruff check .` pass on the machine, which is a smaller
+unverified on GitHub**: 386 tests and `ruff check .` pass on the machine, which is a smaller
 claim than CI passing.
 
 The cause is on GitHub's side, not in this repository — an open incident from

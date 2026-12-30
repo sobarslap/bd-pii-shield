@@ -46,3 +46,12 @@ def test_every_message_that_should_act_names_the_token_it_expects(name, text, sh
         assert token in text, name
     else:
         assert token is None, name
+
+
+def test_the_comparison_asks_the_same_ollama_as_the_service():
+    """A second hardcoded address here meant moving Ollama broke the
+    comparison while the service kept working."""
+    import app.llm
+    import evals.compare_models as compare
+
+    assert compare.OLLAMA_URL == app.llm.OLLAMA_URL
