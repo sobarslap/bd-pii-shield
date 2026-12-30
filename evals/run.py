@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.detect import detect  # noqa: E402
 
 LABEL_TYPES = {"PHONE", "NID", "BIRTH_REG", "TIN", "BANK", "CARD", "PASSPORT", "EMAIL",
-               "OTP", "DOB"}
+               "OTP", "DOB", "NAME"}
 LANGUAGES = {"banglish", "bangla", "english", "mixed"}
 RESULTS = Path(__file__).resolve().parent / "results"
 

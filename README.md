@@ -293,6 +293,47 @@ three are real names, and the annotator was asked not to label names, so the lab
 no NAME spans to match them against. None of the five reaches the model. Only the label is
 wrong, which is why the row that matters reads 1.00.
 
+#### Names: a ceiling, not a score
+
+Claude then read all 200 messages, one at a time, and wrote down every person's name it
+found. That file is built by
+[`evals/data/build_names_ceiling.py`](evals/data/build_names_ceiling.py) and scored like any
+other:
+
+```powershell
+uv run python evals/data/build_names_ceiling.py
+uv run python evals/run.py evals/data/names_ceiling.jsonl
+```
+
+```
+Type        Real  Found   Prec  Recall     F1  Exact    Recall 95% range
+NAME           3      3   1.00    1.00   1.00   1.00      0.44 to 1.00
+```
+
+**Read the range, not the 1.00.** Three names is almost no evidence: the true rate sits
+anywhere between roughly four in ten and all of them. The file labels names only, so every
+other row in that run, and its false-alarm count, is meaningless — the `NAME` row is the one
+line to read.
+
+And it is a **ceiling**, because Claude labelled it and Claude wrote the rule being scored.
+Where the reader fails to recognise something as a name it is missing from these labels *and*
+invisible to the detector, so it is never counted as a miss. That is not a theory: it is
+exactly what happened to `dev-060`, where Claude's own labels and Claude's own detector missed
+the same garbled number and the score came out perfect. A real NAME recall figure needs an
+outside annotator. The labelling tool now has a key for names (`m`) so the next pass can mark
+them, and `blind_brief.md` is the package to send.
+
+The reading's most useful output is not the recall at all. It is the denominator: **200
+collected messages hold three names.** This corpus cannot measure name detection, and no
+amount of rerunning it will change that.
+
+Two things the reading found and deliberately did not label:
+
+| Message | Value | Why not |
+|---|---|---|
+| `dev-144` | `মিরপুর ১০` | A place, not a person. Real personal data, **not hidden**, and the first hard evidence for the address limit below rather than a disclaimer about it. |
+| `dev-056` | `r12shuvo@gmail` | A given name inside an email address, already hidden whole as `EMAIL`. Labelling the name inside it would score one value twice. |
+
 **Why this annotator counts for more.** It was handed
 [`evals/data/blind_brief.md`](evals/data/blind_brief.md) and the bare 200 messages —
 no README, no `app/detect.py`, no other labels, and no hint as to which calls were
@@ -812,8 +853,9 @@ Honest list. Each of these is a real gap, not a hypothetical.
   first run, masking correctly inside the container as uid 65534 — but nobody has yet run it
   locally, mounted a volume, or restarted it with existing data in `/data`.
 - **A name without a cue word, and every address, passes straight through.** Names behind a
-  cue word are hidden; a bare name is not, and recall on names has no denominator because the
-  blind annotator was asked not to label them. See above.
+  cue word are hidden; a bare name is not, and the recall ceiling of 1.00 rests on three
+  values, with a 95% range of 0.44 to 1.00. Addresses are not touched at all, and `dev-144`
+  shows what that costs: `মিরপুর ১০` goes to the model in the clear. See above.
 - **The customer is never verified, only the application is.** A token says which customer the
   calling app signed in, and this service takes its word for it. Stopping outsiders and
   stopping the model are both real; proving the customer is who they say is not done here,
@@ -848,7 +890,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-379 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+383 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model

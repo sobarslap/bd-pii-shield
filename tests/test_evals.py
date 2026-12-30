@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from evals.run import check_message, lines_of, read_messages, score, wilson
+from evals.run import LABEL_TYPES, check_message, lines_of, read_messages, score, wilson
 
 MESSAGES = [
     {
@@ -64,9 +64,12 @@ def test_a_span_outside_the_text_is_refused():
 
 
 def test_an_unknown_type_is_refused():
+    """ROUTING, not NAME: NAME became a real type when the detector started
+    finding names. A routing number is the type this project deliberately does
+    not have, so it is the honest stand-in for one the scorer cannot read."""
     with pytest.raises(SystemExit, match="type must be one of"):
         check_message({"id": "x", "language": "english", "text": "hello",
-                       "spans": [{"type": "NAME", "start": 0, "end": 5}]}, "test")
+                       "spans": [{"type": "ROUTING", "start": 0, "end": 5}]}, "test")
 
 
 def test_overlapping_spans_are_refused():
@@ -396,3 +399,67 @@ def test_the_converter_refuses_a_half_given_pair_of_paths(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["build", "only-one.jsonl"])
     with pytest.raises(SystemExit):
         build.main()
+
+
+def test_the_names_builder_puts_each_name_at_its_real_offset(tmp_path, monkeypatch):
+    """Offsets are resolved by searching the message, so a wrong value cannot
+    quietly land on the wrong characters: it fails instead."""
+    import evals.data.build_names_ceiling as build
+
+    source = tmp_path / "blind.jsonl"
+    source.write_text(
+        json.dumps({"id": "dev-001", "language": "banglish",
+                    "text": "nid te naam Md Karim Hossain kintu", "spans": []}) + "\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "names.jsonl"
+    monkeypatch.setattr(build, "SOURCE", source)
+    monkeypatch.setattr(build, "OUT", out)
+    monkeypatch.setattr(build, "NAMES", [("dev-001", "Md Karim Hossain")])
+
+    build.main()
+
+    row = json.loads(out.read_text(encoding="utf-8"))
+    span = row["spans"][0]
+    assert span["type"] == "NAME"
+    assert row["text"][span["start"] : span["end"]] == "Md Karim Hossain"
+
+
+def test_the_names_builder_refuses_a_value_that_is_not_in_the_message(tmp_path, monkeypatch):
+    import evals.data.build_names_ceiling as build
+
+    source = tmp_path / "blind.jsonl"
+    source.write_text(
+        json.dumps({"id": "dev-001", "language": "banglish", "text": "no name here",
+                    "spans": []}) + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(build, "SOURCE", source)
+    monkeypatch.setattr(build, "OUT", tmp_path / "names.jsonl")
+    monkeypatch.setattr(build, "NAMES", [("dev-001", "Md Karim Hossain")])
+
+    with pytest.raises(SystemExit, match="expected exactly 1"):
+        build.main()
+
+
+def test_the_names_builder_refuses_an_id_the_source_does_not_hold(tmp_path, monkeypatch):
+    import evals.data.build_names_ceiling as build
+
+    source = tmp_path / "blind.jsonl"
+    source.write_text(
+        json.dumps({"id": "dev-001", "language": "banglish", "text": "hello",
+                    "spans": []}) + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(build, "SOURCE", source)
+    monkeypatch.setattr(build, "OUT", tmp_path / "names.jsonl")
+    monkeypatch.setattr(build, "NAMES", [("dev-999", "Karim")])
+
+    with pytest.raises(SystemExit, match="not in"):
+        build.main()
+
+
+def test_the_scorer_knows_the_name_type():
+    """NAME became a real label type when the detector started finding names.
+    Without this the names ceiling file cannot be scored at all."""
+    assert "NAME" in LABEL_TYPES

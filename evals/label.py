@@ -58,12 +58,15 @@ KEYS = {
     "o": "OTP",
     "d": "DOB",
     "e": "EMAIL",
+    # "m" for naam. The blind annotator was asked not to mark names, so no
+    # scored label file holds one yet; the key exists so the next pass can.
+    "m": "NAME",
 }
 LANGUAGES = {"1": "banglish", "2": "bangla", "3": "english", "4": "mixed"}
 
 PROMPT_TYPE = (
     "  what is it? [p]hone [n]id [b]irth [t]in [k]bank [c]ard [s]passport "
-    "[e]mail [x]not personal > "
+    "[e]mail [m]name [x]not personal > "
 )
 PROMPT_LANGUAGE = "  language? [1]banglish [2]bangla [3]english [4]mixed > "
 
