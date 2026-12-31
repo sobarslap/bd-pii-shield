@@ -52,6 +52,11 @@ def test_the_page_never_writes_untrusted_text_as_html(client):
     assert "textContent" in page
 
 
+def test_the_number_form_can_shrink_on_a_phone(client):
+    """With a plain 1fr column the page was 19px too wide at 375px, found on the live demo."""
+    assert ".split { grid-template-columns: minmax(0, 1fr); }" in client.get("/").text
+
+
 def test_the_number_is_replaced_with_a_token(client):
     body = show(client, f"amar number {PHONE}")
 

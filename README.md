@@ -3,6 +3,10 @@
 A small server that hides Bangladeshi personal data before a chat message reaches an AI
 model, then puts the real values back in the reply that goes to the customer.
 
+**Try it: <https://bd-pii-shield.vercel.app>.** Use invented numbers only. The page saves
+nothing and calls no AI model, but what you type does travel to a server hosted on Vercel.
+Only the demo works there: no keys are set, so every other action refuses to run.
+
 The customer writes:
 
 > Amar notun number 01712-345678, update kore den.
@@ -892,7 +896,7 @@ Honest list. Each of these is a real gap, not a hypothetical.
 uv run pytest -q
 ```
 
-386 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
+387 tests. They cover the detector, the normaliser, masking and restoring, the vault, the
 four checks, the confirmation step, the audit log, the ten attacks, the Ollama client
 (against a stub, never a real model), the demo endpoints, the Presidio comparison and the
 answer-quality grading. None of them needs Presidio, a spaCy model or a real AI model

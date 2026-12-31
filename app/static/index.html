@@ -170,7 +170,8 @@
   #found:empty::before { content: "Nothing found yet."; color: var(--muted); font-size: 0.88rem; }
 
   .split { display: grid; grid-template-columns: 1fr 1.25fr; gap: 1rem; align-items: start; }
-  @media (max-width: 52rem) { .split { grid-template-columns: 1fr; } }
+  /* minmax(0, ...) lets the input shrink; plain 1fr made the page scroll sideways on a phone. */
+  @media (max-width: 52rem) { .split { grid-template-columns: minmax(0, 1fr); } }
 
   .wallet {
     border: 1px dashed rgba(88, 227, 155, 0.4); background: rgba(88, 227, 155, 0.05);
