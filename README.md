@@ -910,14 +910,6 @@ GitHub Actions runs two jobs on every push, side by side:
   `/demo/mask` really hides a number inside the container, and checks it is not running as
   root. Nothing is pushed to a registry.
 
-**A run is not proof until it finishes, and the last verified green run is `bfc4d1c`.** The
-runs after it are queued and have not started, so those commits are **green locally and
-unverified on GitHub**: 386 tests and `ruff check .` pass on the machine, which is a smaller
-claim than CI passing.
-
-The cause is on GitHub's side, not in this repository — an open incident from
-2026-12-30, *"Run start delays for self-hosted and larger runners"*. The repository was
-private when this started, so a spent monthly Actions allowance was the obvious suspect; it
-was checked and ruled out, with 44 of 2000 free minutes used that month. Worth recording because a queued run, an exhausted
-allowance and a broken workflow all look identical from the outside, and only one of them is
-something to fix here.
+**Both jobs pass.** Last checked on commit `faced9f`, 2026-12-31: 386 tests, `ruff check .`
+and the Docker image. The [Actions tab](https://github.com/sobarslap/bd-pii-shield/actions)
+shows the result for every commit since.
